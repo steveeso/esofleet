@@ -73,6 +73,7 @@
   <nav class="page-nav">
     <a href="#equipment-info">Equipment Info</a>
     <a href="#maintenance-info">Maintenance Info</a>
+    <a href="#comments">Comments{% if comments %} ({{ comments|length }}){% endif %}</a>
     <a href="#maintenance-history">Maintenance History</a>
     <a href="#meter-history">Meter History</a>
   </nav>
@@ -288,6 +289,8 @@
         </div>
       </div>
     </section>
+
+    {% with target_field='equipment', target_id=item['id'] %}{% include "comments/_section.html" %}{% endwith %}
 
     <section id="maintenance-history" class="detail-section">
       <div class="section-header">

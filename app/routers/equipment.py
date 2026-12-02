@@ -11,6 +11,7 @@ from ..db import get_db
 from ..vpic import decode_vin, decode_vins_batch, is_valid_vin
 from .auth import login_required, permission_required
 from .catalog import get_linked_tree
+from .comments import comments_for
 
 bp = Blueprint("equipment", __name__, url_prefix="/equipment")
 
@@ -878,6 +879,7 @@ def detail(equipment_id):
         info_items=info_items,
         meter_readings=list(reversed(meter_readings)),
         meter_chart=_meter_chart(meter_readings),
+        comments=comments_for(db, equipment_id=equipment_id),
     )
 
 

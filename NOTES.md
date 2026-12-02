@@ -287,6 +287,18 @@ decision is made that a future reader would otherwise have to guess at.
   grantable permission. A report keeps the sender's username as text and
   uses ON DELETE SET NULL for the part/unit, so it outlives either.
 
+## Comments
+
+- One `comments` table serves both part pages and unit pages: exactly one
+  of `catalog_item_id` / `equipment_id` is set (enforced by a CHECK). They
+  cascade-delete with their part or unit -- a comment is about that page
+  and means nothing without it -- unlike `reports`, which outlive what
+  they're about because they're an admin's to-do list.
+- Anyone signed in can comment, viewers included: a comment adds a note,
+  it doesn't change the fleet's data, which is what the read-only role
+  protects. Only the author can edit (so nobody's words get changed under
+  their name); the author or an admin can delete.
+
 ## Wanted (not built yet)
 
 - **Parts List search should cover every alternate part number, not just

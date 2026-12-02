@@ -149,6 +149,8 @@
 </script>
 {% endif %}
 
+{% with target_field='item', target_id=item['id'] %}{% include "comments/_section.html" %}{% endwith %}
+
 <section class="detail-section">
   <div class="section-header">
     <h2 class="section-title">Specifications</h2>

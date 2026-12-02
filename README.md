@@ -253,6 +253,11 @@ Once you're logged in as an admin, you can add further users from the
   the reply under Reports → Resolved.
 - **Password** (sidebar footer, everyone) — change your own password; it asks
   for the current one first.
+- **Comments** — every part page and unit page has a Comments section where
+  anyone signed in can leave a note for everyone else ("use a strap wrench on
+  this one", "the filter's behind the battery box"). Newest first, with who
+  wrote it and when. You can edit or delete your own; admins can delete
+  anyone's. On a unit page, the left-hand nav shows how many there are.
 - **Users (admin only)** — add/remove logins, reset passwords, and set each
   user's role. A user's role decides what they can do (add/edit/delete/import
   equipment, parts, maintenance, and stock counts), and an admin can tick those
@@ -308,7 +313,7 @@ EsoFleet/
     seed.py            # sample data generator
     warehouse.py       # canonical warehouse room/aisle/bank layout + location codes
     floorplan.py       # renders warehouse.py's layout as inline SVG
-    routers/           # route handlers (auth, backup, catalog, dashboard, equipment, maintenance, picklist, reports, suppliers, users)
+    routers/           # route handlers (auth, backup, catalog, comments, dashboard, equipment, maintenance, picklist, reports, suppliers, users)
     templates/         # Jinja2 HTML templates
     static/css/        # stylesheet
   tests/               # pytest suite (pip install -r requirements-dev.txt, then: python -m pytest)

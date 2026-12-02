@@ -1,0 +1,49 @@
+{# Comments on a part or a unit. Include with:
+     comments      -- rows from routers/comments.py's comments_for()
+     target_field  -- "item" or "equipment"
+     target_id     -- that part's or unit's id #}
+<section id="comments" class="detail-section">
+  <div class="section-header">
+    <h2 class="section-title">Comments{% if comments %} <span class="section-hint">({{ comments|length }})</span>{% endif %}</h2>
+  </div>
+  <div class="panel">
+    <form method="post" action="{{ url_for('comments.new') }}" class="comment-form">
+      <input type="hidden" name="{{ target_field }}" value="{{ target_id }}">
+      <textarea name="body" rows="2" maxlength="4000" required aria-label="Add a comment"
+                placeholder="Add a comment for everyone, e.g. tips, quirks, what to watch out for…"></textarea>
+      <button type="submit" class="btn btn-primary btn-sm">Post</button>
+    </form>
+
+    {% if comments %}
+    <ul class="comment-list">
+      {% for c in comments %}
+      {% set mine = c['created_by_id'] is not none and c['created_by_id'] == g.user['id'] %}
+      <li class="comment" id="comment-{{ c['id'] }}">
+        <div class="comment-meta">
+          <strong>{{ c['created_by'] or 'someone' }}</strong>
+          · {{ c['created_at'] }} UTC{% if c['edited_at'] %} · <span title="Edited {{ c['edited_at'] }} UTC">edited</span>{% endif %}
+        </div>
+        <div class="comment-body pre-line">{{ c['body'] }}</div>
+        {% if mine or g.user['role'] == 'admin' %}
+        <div class="comment-actions">
+          {% if mine %}
+          <details class="comment-edit">
+            <summary class="btn btn-sm">Edit</summary>
+            <form method="post" action="{{ url_for('comments.edit', comment_id=c['id']) }}" class="comment-form">
+              <textarea name="body" rows="3" maxlength="4000" required aria-label="Edit comment">{{ c['body'] }}</textarea>
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            </form>
+          </details>
+          {% endif %}
+          <form method="post" action="{{ url_for('comments.delete', comment_id=c['id']) }}"
+                onsubmit='return confirm({{ "Delete this comment?"|tojson }});'>
+            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+          </form>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</section>
