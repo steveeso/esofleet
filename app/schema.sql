@@ -331,9 +331,34 @@ CREATE TABLE IF NOT EXISTS reports (
     status TEXT NOT NULL DEFAULT 'open',
     resolved_by TEXT,
     resolved_at TEXT,
-    admin_reply TEXT
+    admin_reply TEXT,
+    -- Set for kind 'comment': the admin notification for a new comment.
+    -- Kept in step by routers/comments.py (edited -> message updated,
+    -- deleted -> notification deleted).
+    comment_id INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_pick_list_items_item ON pick_list_items(catalog_item_id);
 CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status);
 CREATE INDEX IF NOT EXISTS idx_reports_created_by ON reports(created_by_id);
+
+-- Free-form comments anyone signed in can leave on a part's page or a
+-- unit's page ("use a strap wrench on this one", "this unit's filter is
+-- behind the battery box"). Exactly one of catalog_item_id / equipment_id
+-- is set. Deleted along with the part or unit they're on. The author's
+-- username is kept as text (like reports.created_by) so a comment still
+-- shows who wrote it after that user is deleted.
+CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    catalog_item_id INTEGER REFERENCES catalog_items(id) ON DELETE CASCADE,
+    equipment_id INTEGER REFERENCES equipment(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    created_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    edited_at TEXT,
+    CHECK ((catalog_item_id IS NULL) != (equipment_id IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_comments_item ON comments(catalog_item_id);
+CREATE INDEX IF NOT EXISTS idx_comments_equipment ON comments(equipment_id);

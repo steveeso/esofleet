@@ -287,6 +287,39 @@ decision is made that a future reader would otherwise have to guess at.
   grantable permission. A report keeps the sender's username as text and
   uses ON DELETE SET NULL for the part/unit, so it outlives either.
 
+## Comments
+
+- One `comments` table serves both part pages and unit pages: exactly one
+  of `catalog_item_id` / `equipment_id` is set (enforced by a CHECK). They
+  cascade-delete with their part or unit -- a comment is about that page
+  and means nothing without it -- unlike `reports`, which outlive what
+  they're about because they're an admin's to-do list.
+- Anyone signed in can comment, viewers included: a comment adds a note,
+  it doesn't change the fleet's data, which is what the read-only role
+  protects. Only the author can edit (so nobody's words get changed under
+  their name); the author or an admin can delete.
+- New comments notify admins by becoming a `reports` row of kind
+  `comment` (with `reports.comment_id` pointing back), rather than through
+  a separate unread-tracking system, so they share the one inbox and nav
+  badge. Comments by an admin don't notify. Editing a comment updates its
+  notification's text; deleting a comment deletes its notification. These
+  rows are hidden from non-admins' own Reports list, since the commenter
+  didn't file a report. "Mark seen" is just resolve without a reply.
+
+## Wanted (not built yet)
+
+- **Parts List search should cover every alternate part number, not just
+  the displayed brand columns.** Today each row's search text
+  (`row_search` in `templates/catalog/parts_list.html`) is the part number,
+  type, location, unit numbers, and only the alternates whose brand is one
+  of the five `PARTS_LIST_BRANDS` columns (Baldwin, Donaldson, Fleetguard,
+  NAPA, Fram) -- see `_build_parts_list_rows()` in `routers/catalog.py`.
+  Alternates under any other brand (OEM numbers like CAT or Hino, "Other",
+  etc.) don't appear as columns and so can't be found by searching. Wanted:
+  include every alternate's value (and its brand/notes) in the search
+  text, while the columns stay as they are. Inventory Audit builds its rows
+  the same way, so it should get the same fix.
+
 ## Known gaps (not yet built, on purpose)
 
 - Admins can reset any user's password, but there's no self-service password

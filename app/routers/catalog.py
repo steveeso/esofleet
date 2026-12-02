@@ -9,6 +9,7 @@ from openpyxl import load_workbook
 from .. import floorplan, warehouse
 from ..db import get_db
 from .auth import login_required, permission_required
+from .comments import comments_for
 
 bp = Blueprint("catalog", __name__, url_prefix="/catalog")
 
@@ -920,6 +921,7 @@ def item_detail(item_id):
         location_history=location_history, floor_plan_svg=floor_plan_svg,
         floor_plan_svg_dialog=floor_plan_svg_dialog, shelf_elevation_svg=shelf_elevation_svg,
         shelf_elevation_svg_dialog=shelf_elevation_svg_dialog, room_label=room_label,
+        comments=comments_for(db, catalog_item_id=item_id),
     )
 
 

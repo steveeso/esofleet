@@ -12,7 +12,10 @@ KINDS = [
     ("reorder", "Order more"),
     ("other", "Other"),
 ]
-KIND_LABELS = dict(KINDS)
+# Made automatically when someone comments on a part or unit (see
+# notify_new_comment), never picked on the Report a problem form.
+COMMENT_KIND = "comment"
+KIND_LABELS = {**dict(KINDS), COMMENT_KIND: "New comment"}
 
 STATUSES = ("open", "resolved")
 
@@ -28,6 +31,24 @@ def inject_open_report_count():
         return {"open_report_count": 0}
     count = get_db().execute("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'").fetchone()["n"]
     return {"open_report_count": count}
+
+
+def notify_new_comment(db, comment_id):
+    """Put a new comment in the admins' Reports inbox, so it shows up in
+    their nav count until one of them marks it seen. An admin's own comments
+    don't notify -- they already know."""
+    comment = db.execute("SELECT * FROM comments WHERE id = ?", (comment_id,)).fetchone()
+    author_role = db.execute(
+        "SELECT role FROM users WHERE id = ?", (comment["created_by_id"],)
+    ).fetchone() if comment["created_by_id"] else None
+    if author_role and author_role["role"] == permissions.ADMIN_ROLE:
+        return
+    db.execute(
+        """INSERT INTO reports (kind, message, catalog_item_id, equipment_id, created_by_id, created_by, comment_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (COMMENT_KIND, comment["body"], comment["catalog_item_id"], comment["equipment_id"],
+         comment["created_by_id"], comment["created_by"], comment_id),
+    )
 
 
 def _int_arg(source, key):
@@ -74,20 +95,20 @@ def index():
     status = request.args.get("status", "open")
     if status not in STATUSES:
         status = "open"
+    # Comment notifications are for admins only; whoever wrote the comment
+    # didn't send a report, so it stays out of their list.
     if _is_admin():
-        rows = _report_rows(db, "r.status = ?", (status,))
+        where, params = "r.status = ?", ()
     else:
-        rows = _report_rows(db, "r.created_by_id = ? AND r.status = ?", (g.user["id"], status))
+        where, params = "r.status = ? AND r.created_by_id = ? AND r.kind != ?", (g.user["id"], COMMENT_KIND)
+    rows = _report_rows(db, where, (status, *params))
     counts = {
-        s: db.execute(
-            "SELECT COUNT(*) AS n FROM reports WHERE status = ?" + ("" if _is_admin() else " AND created_by_id = ?"),
-            (s,) if _is_admin() else (s, g.user["id"]),
-        ).fetchone()["n"]
+        s: db.execute(f"SELECT COUNT(*) AS n FROM reports r WHERE {where}", (s, *params)).fetchone()["n"]
         for s in STATUSES
     }
     return render_template(
         "reports/index.html", rows=rows, status=status, counts=counts,
-        kind_labels=KIND_LABELS, is_admin=_is_admin(),
+        kind_labels=KIND_LABELS, is_admin=_is_admin(), comment_kind=COMMENT_KIND,
     )
 
 
@@ -135,7 +156,7 @@ def _report_or_404(db, report_id):
 @admin_required
 def resolve(report_id):
     db = get_db()
-    _report_or_404(db, report_id)
+    report = _report_or_404(db, report_id)
     reply = (request.form.get("admin_reply") or "").strip() or None
     db.execute(
         """UPDATE reports SET status = 'resolved', resolved_by = ?, resolved_at = datetime('now'),
@@ -143,7 +164,7 @@ def resolve(report_id):
         (g.user["username"], reply, report_id),
     )
     db.commit()
-    flash("Marked resolved.", "success")
+    flash("Marked seen." if report["kind"] == COMMENT_KIND else "Marked resolved.", "success")
     return redirect(url_for("reports.index"))
 
 
