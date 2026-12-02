@@ -1060,3 +1060,4 @@ a.tag:hover { text-decoration: none; background: #E0E2EC; }
 @media (max-width: 560px) {
   .comment-form { flex-direction: column; align-items: stretch; }
 }
+.report-link { margin-top: 6px; font-size: 13.5px; }

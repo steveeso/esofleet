@@ -298,6 +298,13 @@ decision is made that a future reader would otherwise have to guess at.
   it doesn't change the fleet's data, which is what the read-only role
   protects. Only the author can edit (so nobody's words get changed under
   their name); the author or an admin can delete.
+- New comments notify admins by becoming a `reports` row of kind
+  `comment` (with `reports.comment_id` pointing back), rather than through
+  a separate unread-tracking system, so they share the one inbox and nav
+  badge. Comments by an admin don't notify. Editing a comment updates its
+  notification's text; deleting a comment deletes its notification. These
+  rows are hidden from non-admins' own Reports list, since the commenter
+  didn't file a report. "Mark seen" is just resolve without a reply.
 
 ## Wanted (not built yet)
 

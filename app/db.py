@@ -82,6 +82,7 @@ def _migrate(db):
     _ensure_column(db, "equipment", "engine_size", "TEXT")
     _ensure_column(db, "equipment", "engine_configuration", "TEXT")
     _ensure_column(db, "equipment", "factory_gvw", "TEXT")
+    _ensure_column(db, "reports", "comment_id", "INTEGER")
     _refresh_warehouse_location_text(db)
 
     db.commit()

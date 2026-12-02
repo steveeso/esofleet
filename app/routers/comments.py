@@ -3,6 +3,7 @@ from flask import Blueprint, abort, flash, g, redirect, request, url_for
 from .. import permissions
 from ..db import get_db
 from .auth import login_required
+from .reports import notify_new_comment
 
 bp = Blueprint("comments", __name__, url_prefix="/comments")
 
@@ -66,11 +67,12 @@ def new():
     if error:
         flash(error, "error")
         return redirect(_page_for(target))
-    db.execute(
+    cur = db.execute(
         """INSERT INTO comments (catalog_item_id, equipment_id, body, created_by_id, created_by)
            VALUES (?, ?, ?, ?, ?)""",
         (item_id, equipment_id, body, g.user["id"], g.user["username"]),
     )
+    notify_new_comment(db, cur.lastrowid)
     db.commit()
     return redirect(_page_for(target))
 
@@ -90,6 +92,8 @@ def edit(comment_id):
         db.execute(
             "UPDATE comments SET body = ?, edited_at = datetime('now') WHERE id = ?", (body, comment_id)
         )
+        # So the admins' notification shows what the comment says now.
+        db.execute("UPDATE reports SET message = ? WHERE comment_id = ?", (body, comment_id))
         db.commit()
     return redirect(_page_for(comment))
 
@@ -104,6 +108,8 @@ def delete(comment_id):
     if not (_is_author(comment) or g.user["role"] == permissions.ADMIN_ROLE):
         abort(403)
     db.execute("DELETE FROM comments WHERE id = ?", (comment_id,))
+    # A notification for a comment that's gone has nothing left to see.
+    db.execute("DELETE FROM reports WHERE comment_id = ?", (comment_id,))
     db.commit()
     flash("Comment deleted.", "success")
     return redirect(_page_for(comment))

@@ -331,7 +331,11 @@ CREATE TABLE IF NOT EXISTS reports (
     status TEXT NOT NULL DEFAULT 'open',
     resolved_by TEXT,
     resolved_at TEXT,
-    admin_reply TEXT
+    admin_reply TEXT,
+    -- Set for kind 'comment': the admin notification for a new comment.
+    -- Kept in step by routers/comments.py (edited -> message updated,
+    -- deleted -> notification deleted).
+    comment_id INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_pick_list_items_item ON pick_list_items(catalog_item_id);

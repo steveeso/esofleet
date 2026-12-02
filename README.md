@@ -258,6 +258,9 @@ Once you're logged in as an admin, you can add further users from the
   this one", "the filter's behind the battery box"). Newest first, with who
   wrote it and when. You can edit or delete your own; admins can delete
   anyone's. On a unit page, the left-hand nav shows how many there are.
+  Each new comment also lands in the admins' **Reports** inbox as a "New
+  comment" (counted in the red nav badge) with a link straight to it; an
+  admin clears it with **Mark seen**. Admins' own comments don't notify.
 - **Users (admin only)** — add/remove logins, reset passwords, and set each
   user's role. A user's role decides what they can do (add/edit/delete/import
   equipment, parts, maintenance, and stock counts), and an admin can tick those
