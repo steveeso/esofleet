@@ -306,6 +306,42 @@ decision is made that a future reader would otherwise have to guess at.
   rows are hidden from non-admins' own Reports list, since the commenter
   didn't file a report. "Mark seen" is just resolve without a reply.
 
+## Search
+
+- **Searches ignore dashes, spaces and other punctuation; stored values
+  don't.** Vendors write the same part number as "BD103-SS" or "BD103SS"
+  (and models as "930 M" or "930M"), so every search box compares a
+  "folded" form -- lowercase, letters and digits only -- of both the query
+  and the text. The values themselves are kept exactly as typed, dashes
+  included, because they're easier to read and match what's printed on
+  the box/vendor catalog; stripping them at save time would be lossy and
+  irreversible. A plain literal match still counts too, so a search for
+  "-ss" behaves as it always did.
+  - Client-side filters (Parts List, Inventory Audit, Parts Catalog,
+    Equipment Table, link-catalog-item picker) all go through
+    `static/js/search.js` (`EsoSearch.matches` / `EsoSearch.highlight`);
+    highlighting maps a folded match back onto the original text, so
+    "BD103SS" highlights all of "BD103-SS".
+  - Server-side searches (Equipment list, its CSV export, Suppliers) use
+    `app/search.py`, which registers a `search_fold()` SQL function on every
+    connection (`db.get_db`).
+  - `data-search` attributes join their fields with `|`, and folded
+    matching happens per field, so a folded query can't run across two
+    fields (unit numbers "12" and "34" must not match "1234").
+- **Near-duplicate part numbers get a warning, never a block.** Typing a
+  part number (item Value, or an alternate) that folds to the same thing
+  as one already in the catalog shows an amber heads-up under the field,
+  live (`/catalog/part-number-check`, wired up by any
+  `<input data-part-check>`), and saving it flashes the same warning. It's
+  a warning rather than an error because the same number can legitimately
+  appear twice (e.g. an oil spec shared by two catalog items), and the
+  person entering it is best placed to decide. Matching is whole-value
+  equality after folding, not substring. Re-saving an unchanged value
+  doesn't re-warn.
+  - The spreadsheet filter import dedupes on the folded value too, so an
+    import with "BD103SS" reuses an existing "BD103-SS" item/alternate
+    instead of creating a second one.
+
 ## Wanted (not built yet)
 
 - **Parts List search should cover every alternate part number, not just

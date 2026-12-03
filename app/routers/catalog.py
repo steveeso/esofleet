@@ -3,10 +3,10 @@ import csv
 import io
 import sqlite3
 
-from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
 from openpyxl import load_workbook
 
-from .. import floorplan, warehouse
+from .. import floorplan, search, warehouse
 from ..db import get_db
 from .auth import login_required, permission_required
 from .comments import comments_for
@@ -110,7 +110,7 @@ def _parse_filter_workbook(file_bytes, db):
             skipped_missing_unit[unit] = skipped_missing_unit.get(unit, 0) + 1
             continue
 
-        value_key = value.upper()
+        value_key = search.fold(value) or value.upper()
         cat = categories.setdefault(category_name, {})
         item = cat.setdefault(value_key, {
             "value": value, "notes": None, "alternates": set(), "units": set(),
@@ -123,17 +123,17 @@ def _parse_filter_workbook(file_bytes, db):
 
         for brand in FILTER_IMPORT_BRAND_KEYS:
             brand_value = cell(row, brand)
-            if brand_value and brand_value.upper() != value_key:
+            if brand_value and (search.fold(brand_value) or brand_value.upper()) != value_key:
                 item["alternates"].add((brand, brand_value))
 
         other = cell(row, "Other") or ""
         for part in other.split(","):
             part = part.strip()
-            if part and part.upper() != value_key:
+            if part and (search.fold(part) or part.upper()) != value_key:
                 item["alternates"].add(("Other", part))
 
         oem_number = cell(row, "oem_number")
-        if oem_number and oem_number.upper() != value_key:
+        if oem_number and (search.fold(oem_number) or oem_number.upper()) != value_key:
             item["alternates"].add((cell(row, "oem_brand") or "OEM", oem_number))
 
     return {
@@ -169,6 +169,12 @@ def _summarize_filter_plan(plan):
     }
 
 
+def _import_key(value):
+    """Import dedupe key: "BD103-SS" and "BD103SS" are the same part."""
+    value = (value or "").strip()
+    return search.fold(value) or value.upper()
+
+
 def _commit_filter_plan(plan, db):
     equipment_ids = {r["unit_number"]: r["id"] for r in db.execute("SELECT id, unit_number FROM equipment")}
     existing_categories = {r["name"].strip().lower(): r["id"] for r in db.execute("SELECT id, name FROM catalog_categories")}
@@ -187,8 +193,9 @@ def _commit_filter_plan(plan, db):
             result["categories_created"] += 1
 
         existing_items = {
-            (r["value"] or "").strip().upper(): r["id"]
+            _import_key(r["value"]): r["id"]
             for r in db.execute("SELECT id, value FROM catalog_items WHERE category_id = ?", (category_id,))
+            if r["value"]
         }
 
         for value_key, item in items.items():
@@ -205,19 +212,19 @@ def _commit_filter_plan(plan, db):
                 result["items_reused"] += 1
 
             existing_alts = {
-                r["value"].strip().upper()
+                _import_key(r["value"])
                 for r in db.execute(
                     "SELECT value FROM catalog_item_alternates WHERE catalog_item_id = ?", (catalog_item_id,)
                 )
             }
             for brand, alt_value in item["alternates"]:
-                if alt_value.strip().upper() in existing_alts:
+                if _import_key(alt_value) in existing_alts:
                     continue
                 db.execute(
                     "INSERT INTO catalog_item_alternates (catalog_item_id, value, notes) VALUES (?, ?, ?)",
                     (catalog_item_id, alt_value, brand),
                 )
-                existing_alts.add(alt_value.strip().upper())
+                existing_alts.add(_import_key(alt_value))
                 result["alternates_created"] += 1
 
             for unit in item["units"]:
@@ -640,6 +647,35 @@ def update_item_quantity_on_hand(item_id):
     return {"ok": True, "quantity_on_hand": quantity}
 
 
+def _int_arg(name):
+    try:
+        return int(request.args.get(name, ""))
+    except ValueError:
+        return None
+
+
+@bp.route("/part-number-check")
+@login_required
+def part_number_check():
+    """Live near-duplicate check behind the part number inputs (see
+    EsoSearch part check in static/js/search.js)."""
+    db = get_db()
+    context_item = _int_arg("context_item")
+    matches = search.part_number_matches(
+        db, request.args.get("value", ""),
+        exclude_item_id=_int_arg("exclude_item"),
+        exclude_alternate_id=_int_arg("exclude_alternate"),
+    )
+    return jsonify({"matches": [
+        {
+            "text": search.describe_match(m, context_item),
+            "url": url_for("catalog.item_detail", item_id=m["item_id"]),
+            "same_item": m["item_id"] == context_item,
+        }
+        for m in matches[:5]
+    ], "more": max(0, len(matches) - 5)})
+
+
 @bp.route("/categories/new", methods=("GET", "POST"))
 @permission_required("catalog.edit")
 def new_category():
@@ -804,6 +840,11 @@ def new_item(category_id):
             )
             db.commit()
             flash(f"Added {data['label']}.", "success")
+            warning = search.duplicate_warning(
+                db, data["value"], context_item_id=cur.lastrowid, exclude_item_id=cur.lastrowid,
+            )
+            if warning:
+                flash(warning, "warning")
             return redirect(url_for(
                 "catalog.index", open=category_id, open_item=cur.lastrowid, _anchor=f"item-{cur.lastrowid}",
             ))
@@ -843,6 +884,12 @@ def edit_item(item_id):
             )
             db.commit()
             flash("Updated.", "success")
+            if search.fold(data["value"]) != search.fold(item["value"]):
+                warning = search.duplicate_warning(
+                    db, data["value"], context_item_id=item_id, exclude_item_id=item_id,
+                )
+                if warning:
+                    flash(warning, "warning")
             return redirect(next_url) if next_url else redirect(url_for("catalog.item_detail", item_id=item_id))
 
         flash(error, "error")
@@ -946,12 +993,15 @@ def new_alternate(item_id):
     notes = request.form.get("notes", "").strip() or None
 
     if value:
+        warning = search.duplicate_warning(db, value, context_item_id=item_id)
         db.execute(
             "INSERT INTO catalog_item_alternates (catalog_item_id, value, notes) VALUES (?, ?, ?)",
             (item_id, value, notes),
         )
         db.commit()
         flash("Alternate added.", "success")
+        if warning:
+            flash(warning, "warning")
     else:
         flash("An alternate value is required.", "error")
 
@@ -976,6 +1026,12 @@ def edit_alternate(alternate_id):
         )
         db.commit()
         flash("Alternate updated.", "success")
+        if search.fold(value) != search.fold(alt["value"]):
+            warning = search.duplicate_warning(
+                db, value, context_item_id=alt["catalog_item_id"], exclude_alternate_id=alternate_id,
+            )
+            if warning:
+                flash(warning, "warning")
     else:
         flash("An alternate value is required.", "error")
 

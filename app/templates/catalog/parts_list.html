@@ -57,7 +57,7 @@
       {% for row in rows %}
       {% set brand_values = row.brands.values()|list %}
       {% set unit_numbers = row.units|map(attribute='unit_number')|list %}
-      {% set row_search = ([row.part_number or '', row.type or '', row.location or ''] + brand_values + unit_numbers)|join(' ')|lower %}
+      {% set row_search = ([row.part_number or '', row.type or '', row.location or ''] + brand_values + unit_numbers)|join('|')|lower %}
       {% set row_units = unit_numbers|join('|')|lower %}
       <tr data-search="{{ row_search }}" data-units="{{ row_units }}">
         <td class="parts-flag-col">{% if row.flagged %}<span class="spec-flag" title="Has a spec flagged for review">🚩</span>{% endif %}</td>
@@ -99,59 +99,14 @@
   var rows = document.querySelectorAll('tbody tr[data-search]');
   if (!searchInput || !rows.length) return;
 
-  function highlight(el, queries) {
-    if (el.dataset.original === undefined) {
-      el.dataset.original = el.textContent;
-    }
-    var original = el.dataset.original;
-    queries = queries.filter(Boolean);
-    if (!queries.length) {
-      el.textContent = original;
-      return;
-    }
-    var lower = original.toLowerCase();
-    // Find every match position for any active query, then merge overlapping
-    // ranges so text matched by both boxes isn't wrapped in nested <mark>s.
-    var ranges = [];
-    queries.forEach(function(query) {
-      var idx = lower.indexOf(query);
-      while (idx !== -1) {
-        ranges.push([idx, idx + query.length]);
-        idx = lower.indexOf(query, idx + query.length);
-      }
-    });
-    if (!ranges.length) {
-      el.textContent = original;
-      return;
-    }
-    ranges.sort(function(a, b) { return a[0] - b[0]; });
-    var merged = [ranges[0]];
-    ranges.slice(1).forEach(function(r) {
-      var last = merged[merged.length - 1];
-      if (r[0] <= last[1]) {
-        last[1] = Math.max(last[1], r[1]);
-      } else {
-        merged.push(r);
-      }
-    });
-    el.textContent = '';
-    var pos = 0;
-    merged.forEach(function(r) {
-      el.appendChild(document.createTextNode(original.slice(pos, r[0])));
-      var mark = document.createElement('mark');
-      mark.textContent = original.slice(r[0], r[1]);
-      el.appendChild(mark);
-      pos = r[1];
-    });
-    el.appendChild(document.createTextNode(original.slice(pos)));
-  }
+  var highlight = EsoSearch.highlight;
 
   function applyFilter() {
     var query = searchInput.value.trim().toLowerCase();
     var unitQuery = unitInput ? unitInput.value.trim().toLowerCase() : '';
     rows.forEach(function(row) {
-      var matchesSearch = !query || (row.dataset.search || '').indexOf(query) !== -1;
-      var matchesUnit = !unitQuery || (row.dataset.units || '').indexOf(unitQuery) !== -1;
+      var matchesSearch = EsoSearch.matches(row.dataset.search, query);
+      var matchesUnit = EsoSearch.matches(row.dataset.units, unitQuery);
       row.hidden = !(matchesSearch && matchesUnit);
       if (!row.hidden) {
         row.querySelectorAll('.highlightable').forEach(function(el) {

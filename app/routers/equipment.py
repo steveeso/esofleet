@@ -7,6 +7,7 @@ from datetime import date
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
+from .. import search
 from ..db import get_db
 from ..vpic import decode_vin, decode_vins_batch, is_valid_vin
 from .auth import login_required, permission_required
@@ -17,6 +18,11 @@ bp = Blueprint("equipment", __name__, url_prefix="/equipment")
 
 # Maps a sort key from the query string to a safe ORDER BY expression.
 # Whitelisted so the value can be interpolated directly into SQL.
+# Columns the Equipment list / CSV export search box looks in.
+EQUIPMENT_SEARCH_COLUMNS = (
+    "unit_number", "make", "model", "serial_number", "license_plate", "assigned_to",
+)
+
 SORT_COLUMNS = {
     "unit": "unit_number",
     "equipment": "make, model, year",
@@ -158,12 +164,9 @@ def list_equipment():
     params = []
 
     if q:
-        query += """ AND (
-            unit_number LIKE ? OR make LIKE ? OR model LIKE ?
-            OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-        )"""
-        like = f"%{q}%"
-        params += [like] * 6
+        clause, clause_params = search.match_any(EQUIPMENT_SEARCH_COLUMNS, q)
+        query += " AND " + clause
+        params += clause_params
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {SORT_COLUMNS[sort]} {direction.upper()}"
@@ -204,12 +207,9 @@ def export_csv():
     params = []
 
     if q:
-        query += """ AND (
-            unit_number LIKE ? OR make LIKE ? OR model LIKE ?
-            OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-        )"""
-        like = f"%{q}%"
-        params += [like] * 6
+        clause, clause_params = search.match_any(EQUIPMENT_SEARCH_COLUMNS, q)
+        query += " AND " + clause
+        params += clause_params
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {TABLE_SORT_COLUMNS[sort]} {direction.upper()}"
@@ -1229,13 +1229,19 @@ def link_catalog_item(equipment_id):
                         "INSERT INTO catalog_items (category_id, label, value, notes) VALUES (?, ?, ?, ?)",
                         (category_id, label, value, notes),
                     )
+                    new_item_id = cur.lastrowid
                     db.execute(
                         """INSERT OR IGNORE INTO equipment_catalog_items
                            (equipment_id, catalog_item_id, quantity, quantity_unit) VALUES (?, ?, ?, ?)""",
-                        (equipment_id, cur.lastrowid, quantity, quantity_unit),
+                        (equipment_id, new_item_id, quantity, quantity_unit),
                     )
                     db.commit()
                     flash(f"Added {label} to the catalog and linked it.", "success")
+                    warning = search.duplicate_warning(
+                        db, value, context_item_id=new_item_id, exclude_item_id=new_item_id,
+                    )
+                    if warning:
+                        flash(warning, "warning")
                     return redirect(url_for("equipment.detail", equipment_id=equipment_id, _anchor="maintenance-info"))
                 except sqlite3.IntegrityError:
                     error = "A category with that name already exists."
