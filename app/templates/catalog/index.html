@@ -104,7 +104,7 @@
 
             {% if can('catalog.edit') %}
             <form method="post" action="{{ url_for('catalog.new_alternate', item_id=catalog_item['id']) }}" class="alt-add-form">
-              <input type="text" name="value" placeholder="Alternate part number / spec" required>
+              <input type="text" name="value" placeholder="Alternate part number / spec" required data-part-check="{{ url_for('catalog.part_number_check', context_item=catalog_item['id']) }}">
               <input type="text" name="notes" placeholder="Brand or notes (optional)">
               <button type="submit" class="btn btn-sm btn-primary">Add</button>
             </form>

@@ -114,4 +114,83 @@
   }
 
   window.EsoSearch = { fold: fold, matches: matches, highlight: highlight };
+
+  /*
+   * Near-duplicate part number warning. Any <input data-part-check="URL">
+   * asks the server (catalog.part_number_check) whether what's being typed
+   * is already in the catalog once dashes/spaces are ignored, and shows an
+   * amber heads-up under the field. It never blocks saving.
+   */
+  function setupPartCheck(input) {
+    var timer = null;
+    var lastKey = null;
+    var box = document.createElement('div');
+    box.className = 'dup-warning';
+    box.hidden = true;
+    var field = input.closest('.field');
+    if (field) {
+      field.appendChild(box);
+    } else {
+      var form = input.closest('form') || input;
+      form.parentNode.insertBefore(box, form.nextSibling);
+    }
+    var initialKey = fold(input.value);
+
+    function render(data) {
+      box.textContent = '';
+      if (!data.matches.length) { box.hidden = true; return; }
+      var intro = document.createElement('div');
+      intro.textContent = 'Looks like a part number already in the catalog (ignoring dashes/spaces):';
+      box.appendChild(intro);
+      var list = document.createElement('ul');
+      data.matches.forEach(function(m) {
+        var li = document.createElement('li');
+        if (m.same_item) {
+          li.textContent = m.text;
+        } else {
+          var a = document.createElement('a');
+          a.href = m.url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = m.text;
+          li.appendChild(a);
+        }
+        list.appendChild(li);
+      });
+      if (data.more) {
+        var li = document.createElement('li');
+        li.textContent = '…and ' + data.more + ' more';
+        list.appendChild(li);
+      }
+      box.appendChild(list);
+      box.hidden = false;
+    }
+
+    function check() {
+      var key = fold(input.value);
+      // Unchanged from what was loaded (editing an existing value): nothing
+      // new is being introduced, so don't nag about it.
+      if (!key || key === initialKey) { lastKey = key; box.hidden = true; return; }
+      if (key === lastKey) return;
+      lastKey = key;
+      var url = new URL(input.dataset.partCheck, window.location.href);
+      url.searchParams.set('value', input.value);
+      fetch(url.toString(), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(data) {
+          if (data && fold(input.value) === key) render(data);
+        })
+        .catch(function() { /* a failed check just means no warning */ });
+    }
+
+    input.addEventListener('input', function() {
+      clearTimeout(timer);
+      timer = setTimeout(check, 300);
+    });
+    input.addEventListener('blur', function() { clearTimeout(timer); check(); });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('input[data-part-check]').forEach(setupPartCheck);
+  });
 })();

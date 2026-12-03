@@ -48,3 +48,69 @@ def test_equipment_csv_export_uses_same_search(app, client):
     _equipment(app, "202", "F-550")
     csv = client.get("/equipment/export.csv", query_string={"q": "F550"}).get_data(as_text=True)
     assert "F-550" in csv and "930 M" not in csv
+
+
+def _catalog(app):
+    """Fuel Filter item BD103-SS with a Fleetguard alternate FS-19.765."""
+    with app.app_context():
+        db = get_db()
+        cat = db.execute("INSERT INTO catalog_categories (name) VALUES ('Fuel Filters')").lastrowid
+        item = db.execute(
+            "INSERT INTO catalog_items (category_id, label, value) VALUES (?, 'Fuel Filter', 'BD103-SS')", (cat,)
+        ).lastrowid
+        db.execute(
+            "INSERT INTO catalog_item_alternates (catalog_item_id, value, notes) VALUES (?, 'FS19.765', 'Fleetguard')",
+            (item,),
+        )
+        db.commit()
+        return cat, item
+
+
+def test_part_number_check_endpoint(app, client):
+    login(client, "viewer")
+    _cat, item = _catalog(app)
+
+    def check(**params):
+        return client.get("/catalog/part-number-check", query_string=params).get_json()
+
+    hit = check(value="bd103ss")["matches"]
+    assert len(hit) == 1 and "BD103-SS" in hit[0]["text"] and "Fuel Filter" in hit[0]["text"]
+    assert check(value="FS-19765")["matches"][0]["text"].startswith("FS19.765 — Fleetguard alternate")
+    assert check(value="BD103")["matches"] == []          # equality, not substring
+    assert check(value="BD103SS", exclude_item=item)["matches"] == []  # editing its own value
+    same = check(value="BD103SS", context_item=item)["matches"][0]
+    assert same["same_item"] and "this item" in same["text"]
+
+
+def test_saving_near_duplicate_warns_but_saves(app, client):
+    login(client, "editor")
+    cat, item = _catalog(app)
+
+    resp = client.post(f"/catalog/categories/{cat}/items/new",
+                       data={"label": "Fuel Filter", "value": "BD103SS", "location_mode": "custom"},
+                       follow_redirects=True)
+    page = resp.get_data(as_text=True)
+    assert "flash-warning" in page and "BD103-SS" in page
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM catalog_items").fetchone()[0] == 2
+
+    # A brand-new part number: no warning.
+    resp = client.post(f"/catalog/categories/{cat}/items/new",
+                       data={"label": "Oil Filter", "value": "P550-425", "location_mode": "custom"},
+                       follow_redirects=True)
+    assert "flash-warning" not in resp.get_data(as_text=True)
+
+    resp = client.post(f"/catalog/items/{item}/alternates/new", data={"value": "FS 19765"}, follow_redirects=True)
+    assert "flash-warning" in resp.get_data(as_text=True)
+
+
+def test_import_treats_dashed_and_undashed_as_same_part(app):
+    from app.routers.catalog import _commit_filter_plan
+    _cat, item = _catalog(app)
+    plan = {"categories": {"Fuel Filters": {
+        "bd103ss": {"value": "BD103SS", "notes": None, "alternates": {("Fleetguard", "FS-19765")}, "units": set()},
+    }}}
+    with app.app_context():
+        result = _commit_filter_plan(plan, get_db())
+        assert result["items_created"] == 0 and result["items_reused"] == 1
+        assert result["alternates_created"] == 0
