@@ -4,7 +4,7 @@ from datetime import datetime, date
 import click
 from flask import current_app, g
 
-from . import permissions
+from . import permissions, search
 
 
 def get_db():
@@ -15,6 +15,7 @@ def get_db():
         )
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
+        search.register(g.db)
     return g.db
 
 
