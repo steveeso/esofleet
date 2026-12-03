@@ -506,6 +506,11 @@ textarea { resize: vertical; min-height: 70px; }
 .flash { padding: 11px 16px; border-radius: 6px; margin-bottom: 18px; font-size: 14px; }
 .flash-success { background: var(--color-green-bg); color: var(--color-green); }
 .flash-error { background: var(--color-red-bg); color: var(--color-red); }
+.flash-warning { background: var(--color-amber-bg); color: var(--color-amber); }
+/* Live near-duplicate part number warning (static/js/search.js). */
+.dup-warning { margin-top: 6px; padding: 8px 12px; border-radius: 6px; font-size: 13px; background: var(--color-amber-bg); color: var(--color-amber); }
+.dup-warning ul { margin: 4px 0 0; padding-left: 18px; }
+.dup-warning a { color: inherit; text-decoration: underline; }
 
 /* Empty state */
 .empty-state {

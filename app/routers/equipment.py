@@ -1229,13 +1229,19 @@ def link_catalog_item(equipment_id):
                         "INSERT INTO catalog_items (category_id, label, value, notes) VALUES (?, ?, ?, ?)",
                         (category_id, label, value, notes),
                     )
+                    new_item_id = cur.lastrowid
                     db.execute(
                         """INSERT OR IGNORE INTO equipment_catalog_items
                            (equipment_id, catalog_item_id, quantity, quantity_unit) VALUES (?, ?, ?, ?)""",
-                        (equipment_id, cur.lastrowid, quantity, quantity_unit),
+                        (equipment_id, new_item_id, quantity, quantity_unit),
                     )
                     db.commit()
                     flash(f"Added {label} to the catalog and linked it.", "success")
+                    warning = search.duplicate_warning(
+                        db, value, context_item_id=new_item_id, exclude_item_id=new_item_id,
+                    )
+                    if warning:
+                        flash(warning, "warning")
                     return redirect(url_for("equipment.detail", equipment_id=equipment_id, _anchor="maintenance-info"))
                 except sqlite3.IntegrityError:
                     error = "A category with that name already exists."

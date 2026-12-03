@@ -328,6 +328,19 @@ decision is made that a future reader would otherwise have to guess at.
   - `data-search` attributes join their fields with `|`, and folded
     matching happens per field, so a folded query can't run across two
     fields (unit numbers "12" and "34" must not match "1234").
+- **Near-duplicate part numbers get a warning, never a block.** Typing a
+  part number (item Value, or an alternate) that folds to the same thing
+  as one already in the catalog shows an amber heads-up under the field,
+  live (`/catalog/part-number-check`, wired up by any
+  `<input data-part-check>`), and saving it flashes the same warning. It's
+  a warning rather than an error because the same number can legitimately
+  appear twice (e.g. an oil spec shared by two catalog items), and the
+  person entering it is best placed to decide. Matching is whole-value
+  equality after folding, not substring. Re-saving an unchanged value
+  doesn't re-warn.
+  - The spreadsheet filter import dedupes on the folded value too, so an
+    import with "BD103SS" reuses an existing "BD103-SS" item/alternate
+    instead of creating a second one.
 
 ## Wanted (not built yet)
 

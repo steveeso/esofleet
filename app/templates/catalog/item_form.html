@@ -17,7 +17,7 @@
   </div>
   <div class="field">
     <label for="value">Value</label>
-    <input type="text" id="value" name="value" placeholder="Part number or spec" value="{{ item.get('value', '') or '' }}">
+    <input type="text" id="value" name="value" placeholder="Part number or spec" value="{{ item.get('value', '') or '' }}" data-part-check="{{ url_for('catalog.part_number_check', exclude_item=item.get('id'), context_item=item.get('id')) }}">
   </div>
   <div class="field">
     <label for="notes">Notes</label>
@@ -142,7 +142,7 @@
   {% for alt in alts %}
   <form method="post" action="{{ url_for('catalog.edit_alternate', alternate_id=alt['id']) }}" class="alt-edit-row">
     <input type="hidden" name="next" value="{{ back_here }}">
-    <input type="text" name="value" value="{{ alt['value'] }}" placeholder="Alternate part number" required>
+    <input type="text" name="value" value="{{ alt['value'] }}" placeholder="Alternate part number" required data-part-check="{{ url_for('catalog.part_number_check', exclude_alternate=alt['id'], context_item=item['id']) }}">
     <input type="text" name="notes" value="{{ alt['notes'] or '' }}" placeholder="Brand or notes (optional)">
     <button type="submit" class="btn btn-sm">Save</button>
     <button type="submit" formaction="{{ url_for('catalog.delete_alternate', alternate_id=alt['id']) }}"
@@ -155,7 +155,7 @@
 
   <form method="post" action="{{ url_for('catalog.new_alternate', item_id=item['id']) }}" class="alt-add-form" style="margin-top: 12px;">
     <input type="hidden" name="next" value="{{ back_here }}">
-    <input type="text" name="value" placeholder="Alternate part number / spec" required>
+    <input type="text" name="value" placeholder="Alternate part number / spec" required data-part-check="{{ url_for('catalog.part_number_check', context_item=item['id']) }}">
     <input type="text" name="notes" placeholder="Brand or notes (optional)">
     <button type="submit" class="btn btn-sm btn-primary">Add</button>
   </form>
