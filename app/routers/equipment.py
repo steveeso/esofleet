@@ -7,6 +7,7 @@ from datetime import date
 
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
 
+from .. import search
 from ..db import get_db
 from ..vpic import decode_vin, decode_vins_batch, is_valid_vin
 from .auth import login_required, permission_required
@@ -17,6 +18,11 @@ bp = Blueprint("equipment", __name__, url_prefix="/equipment")
 
 # Maps a sort key from the query string to a safe ORDER BY expression.
 # Whitelisted so the value can be interpolated directly into SQL.
+# Columns the Equipment list / CSV export search box looks in.
+EQUIPMENT_SEARCH_COLUMNS = (
+    "unit_number", "make", "model", "serial_number", "license_plate", "assigned_to",
+)
+
 SORT_COLUMNS = {
     "unit": "unit_number",
     "equipment": "make, model, year",
@@ -158,12 +164,9 @@ def list_equipment():
     params = []
 
     if q:
-        query += """ AND (
-            unit_number LIKE ? OR make LIKE ? OR model LIKE ?
-            OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-        )"""
-        like = f"%{q}%"
-        params += [like] * 6
+        clause, clause_params = search.match_any(EQUIPMENT_SEARCH_COLUMNS, q)
+        query += " AND " + clause
+        params += clause_params
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {SORT_COLUMNS[sort]} {direction.upper()}"
@@ -204,12 +207,9 @@ def export_csv():
     params = []
 
     if q:
-        query += """ AND (
-            unit_number LIKE ? OR make LIKE ? OR model LIKE ?
-            OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-        )"""
-        like = f"%{q}%"
-        params += [like] * 6
+        clause, clause_params = search.match_any(EQUIPMENT_SEARCH_COLUMNS, q)
+        query += " AND " + clause
+        params += clause_params
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {TABLE_SORT_COLUMNS[sort]} {direction.upper()}"

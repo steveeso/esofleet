@@ -3,6 +3,7 @@ import sqlite3
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from .. import search
 from ..db import get_db
 from .auth import login_required, permission_required
 
@@ -188,15 +189,19 @@ def list_suppliers():
         query += " AND EXISTS (SELECT 1 FROM supplier_category_links l WHERE l.supplier_id = s.id AND l.category_id = ?)"
         params.append(category_id)
     if q:
-        query += """ AND (
-            s.name LIKE ?
-            OR EXISTS (SELECT 1 FROM supplier_contacts c WHERE c.supplier_id = s.id AND c.name LIKE ?)
-            OR EXISTS (SELECT 1 FROM supplier_brands b WHERE b.supplier_id = s.id AND b.brand LIKE ?)
+        name_sql, name_p = search.match("s.name", q)
+        contact_sql, contact_p = search.match("c.name", q)
+        brand_sql, brand_p = search.match("b.brand", q)
+        cat_sql, cat_p = search.match("cat.name", q)
+        query += f""" AND (
+            {name_sql}
+            OR EXISTS (SELECT 1 FROM supplier_contacts c WHERE c.supplier_id = s.id AND {contact_sql})
+            OR EXISTS (SELECT 1 FROM supplier_brands b WHERE b.supplier_id = s.id AND {brand_sql})
             OR EXISTS (SELECT 1 FROM supplier_category_links l
                        JOIN supplier_categories cat ON cat.id = l.category_id
-                       WHERE l.supplier_id = s.id AND cat.name LIKE ?)
+                       WHERE l.supplier_id = s.id AND {cat_sql})
         )"""
-        params += [f"%{q}%"] * 4
+        params += name_p + contact_p + brand_p + cat_p
     query += " ORDER BY s.name COLLATE NOCASE, s.id"
 
     suppliers = db.execute(query, params).fetchall()

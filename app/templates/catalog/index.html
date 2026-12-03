@@ -61,7 +61,7 @@
         {% set _ = alt_text.append(alt['value'] or '') %}
         {% set _ = alt_text.append(alt['notes'] or '') %}
       {% endfor %}
-      {% set item_search = ([catalog_item['label'], catalog_item['value'] or '', catalog_item['notes'] or '', catalog_item['location'] or ''] + alt_text)|join(' ')|lower %}
+      {% set item_search = ([catalog_item['label'], catalog_item['value'] or '', catalog_item['notes'] or '', catalog_item['location'] or ''] + alt_text)|join('|')|lower %}
       {% set item_initial_open = request.args.get('open_item')|string == catalog_item['id']|string %}
       <details id="item-{{ catalog_item['id'] }}" class="acc-item" data-search="{{ item_search }}" data-initial-open="{{ 'true' if item_initial_open else 'false' }}" {{ 'open' if item_initial_open }}>
         <summary>
@@ -173,7 +173,7 @@
 
     categories.forEach(function(category) {
       var items = category.querySelectorAll(':scope > .acc-body > .acc-item');
-      var categoryNameMatch = !!query && (category.dataset.search || '').indexOf(query) !== -1;
+      var categoryNameMatch = !!query && EsoSearch.matches(category.dataset.search, query);
       var anyItemMatch = false;
 
       items.forEach(function(item) {
@@ -182,7 +182,7 @@
           item.open = item.dataset.initialOpen === 'true';
           return;
         }
-        var itemMatch = categoryNameMatch || (item.dataset.search || '').indexOf(query) !== -1;
+        var itemMatch = categoryNameMatch || EsoSearch.matches(item.dataset.search, query);
         item.hidden = !itemMatch;
         if (itemMatch && !categoryNameMatch) {
           item.open = true;
