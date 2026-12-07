@@ -6,7 +6,7 @@
      readable minimum it pages instead: ~15 s a page, "Page 2 of 5", with
      overdue jobs pinned to the top of every page. Only the job rows page;
      the Out of Service and Shop notes column stays put.
-   - A tap pauses paging; it carries on after a minute untouched. */
+   - A tap pauses paging; another tap resumes (or it resumes after a minute). */
 (function () {
   'use strict';
 
@@ -217,7 +217,11 @@
     }).filter(Boolean).join(' '));
 
     var f = j.date_iso ? D.friendly(j.date_iso, today()) : null;
-    var cdt = el('div', 'tv-c tv-date' + (late ? ' tv-late-text' : ''), f ? f.text : (j.date_text || ''));
+    var cdt = el('div', 'tv-c tv-date' + (late ? ' tv-late-text' : ''), f && !f.overdue ? f.text : (f ? null : (j.date_text || '')));
+    if (f && f.overdue) {
+      cdt.appendChild(el('div', '', f.date));
+      cdt.appendChild(el('div', 'tv-date-ago', '(' + f.ago + ')'));
+    }
 
     [cu, cd, cs, cm, cdt].forEach(function (c) { r.appendChild(c); });
     return r;
@@ -290,7 +294,7 @@
     pageEl.textContent = '';
     if (pages.length > 1) {
       pageEl.appendChild(el('span', '', 'Page ' + (page + 1) + ' of ' + pages.length));
-      if (Date.now() < pausedUntil) pageEl.appendChild(el('span', 'tv-paused', 'Paused'));
+      if (Date.now() < pausedUntil) pageEl.appendChild(el('span', 'tv-paused', 'Paused · tap to resume'));
     }
   }
 
@@ -300,11 +304,19 @@
     showPage();
   }, PAGE_EVERY);
 
-  // A tap pauses paging; it carries on after a minute untouched.
-  document.addEventListener('pointerdown', function () {
-    pausedUntil = Date.now() + PAUSE_FOR;
+  // A tap pauses paging; another tap resumes it (or it carries on by itself
+  // after a minute untouched).
+  var resumeTimer = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (e.target.closest && e.target.closest('.tv-exit')) return;
+    clearTimeout(resumeTimer);
+    if (Date.now() < pausedUntil) {
+      pausedUntil = 0;
+    } else {
+      pausedUntil = Date.now() + PAUSE_FOR;
+      resumeTimer = setTimeout(showPage, PAUSE_FOR + 50);
+    }
     showPage();
-    setTimeout(showPage, PAUSE_FOR + 50);
   });
 
   // ---------- clock, cursor, refits -------------------------------------------------
@@ -326,7 +338,7 @@
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
   });
   clockEl.parentNode.appendChild(exit);
-  // Dates ("Tomorrow", "2 days late", days down) move at midnight.
+  // Dates ("Tomorrow", "(6 days ago)", days down) move at midnight.
   setInterval(function () { if (data) draw(); }, 5 * 60000);
 
   var resizeTimer = null;

@@ -120,3 +120,5 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
   .tv-page { font-size: 13px; }
   .tv-main { grid-template-columns: minmax(0, 1fr) 30%; }
 }
+
+.tv-date-ago { font-size: 0.7em; }

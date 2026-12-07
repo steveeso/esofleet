@@ -1,6 +1,6 @@
 /* Whiteboard dates: read whatever someone types ("Thu", "tomorrow",
    "Dec 12", "next week", "12/10", "2026-12-12") and show dates the
-   friendly way (Today / Thu / Mon Dec 14 / Tue Jan 5, 2027 / 2 days late).
+   friendly way (Today / Thu / Mon Dec 14 / Tue Jan 5, 2027 / Dec 1 (6 days ago)).
    Stored dates are always ISO (YYYY-MM-DD). Ambiguous numeric dates (12/10)
    are read as month/day; the inline preview makes a wrong guess obvious.
    Everything works in the device's local date, never UTC. */
@@ -120,22 +120,29 @@
   }
 
   /* The Parts ETA label: always the actual date, e.g. "Parts ETA: Thu Dec 10",
-     or "Parts ETA: Fri Dec 4 · 3 days late". Typed text that isn't a date
+     or "Parts ETA: Fri Dec 4 (3 days ago)". Typed text that isn't a date
      shows as typed. */
   function etaLabel(isoString, text, today) {
     var d = fromIso(isoString);
     if (!d) return 'Parts ETA: ' + text;
     var f = friendly(isoString, today);
-    return 'Parts ETA: ' + longLabel(d, today) + (f.overdue ? ' · ' + f.text : '');
+    return 'Parts ETA: ' + longLabel(d, today) + (f.overdue ? ' (' + f.ago + ')' : '');
   }
 
-  /* How a stored date shows on the board: {text, overdue}. */
+  /* How a stored date shows on the board: {text, overdue}. Past dates show
+     the actual date and how long ago: {text: "Dec 1 (6 days ago)",
+     date: "Dec 1", ago: "6 days ago", overdue: true}. */
   function friendly(isoString, today) {
     today = startOfDay(today || new Date());
     var d = fromIso(isoString);
     if (!d) return null;
     var diff = daysBetween(today, d);
-    if (diff < 0) return { text: -diff + (diff === -1 ? ' day late' : ' days late'), overdue: true };
+    if (diff < 0) {
+      var date = MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() +
+                 (d.getFullYear() === today.getFullYear() ? '' : ', ' + d.getFullYear());
+      var ago = diff === -1 ? 'yesterday' : -diff + ' days ago';
+      return { text: date + ' (' + ago + ')', date: date, ago: ago, overdue: true };
+    }
     if (diff === 0) return { text: 'Today', overdue: false };
     if (diff === 1) return { text: 'Tomorrow', overdue: false };
     if (diff <= 6) return { text: DAY_NAMES[d.getDay()], overdue: false };

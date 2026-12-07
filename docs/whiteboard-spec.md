@@ -87,7 +87,7 @@ Display rules (board, TV, phone):
 | Within the next 6 days | Weekday: **Thu** |
 | Later this year | **Mon Dec 14** |
 | Different year | **Tue Jan 5, 2027** (full four-digit year — a two-digit "26" reads like a day of the month) |
-| Overdue | **2 days late** in red (actual date available on tap) |
+| Overdue | **Dec 1 (6 days ago)** in red |
 - Tap a date to see the exact ISO date (2026-12-10)
 - Per-user preference to show ISO everywhere for those who want it (Steve)
 - Same friendly rules apply to "days down" in the Out of Service panel and timestamps on notes ("Mon 7:40am")

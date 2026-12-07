@@ -436,7 +436,12 @@
     ui.mechBtn.title = names.length ? names.map(function (u) { return u.username; }).join(', ') : 'Pick mechanic';
 
     var f = job.date_iso ? D.friendly(job.date_iso, today()) : null;
-    ui.dateBtn.textContent = f ? f.text : (job.date_text || 'Date');
+    ui.dateBtn.textContent = f && !f.overdue ? f.text : (f ? '' : (job.date_text || 'Date'));
+    if (f && f.overdue) {
+      // Past: the date, with how long ago underneath.
+      ui.dateBtn.appendChild(el('span', 'wb-date-main', f.date));
+      ui.dateBtn.appendChild(el('span', 'wb-date-ago', '(' + f.ago + ')'));
+    }
     ui.dateBtn.classList.toggle('wb-empty-val', !f && !job.date_text);
     ui.dateBtn.title = job.date_iso || (job.date_text ? 'Not a date the board can read' : 'Set a date');
     row.el.classList.toggle('wb-overdue', !!(f && f.overdue));
@@ -1061,7 +1066,7 @@
     addBusyCheck: function (f) { busyChecks.push(f); }
   };
 
-  // Dates like "Tomorrow" and "2 days late" depend on today: refresh them.
+  // Dates like "Tomorrow" and "(6 days ago)" depend on today: refresh them.
   setInterval(function () { rows.forEach(updateRow); }, 60000);
 
   // detail.js sets its hooks first, then calls WB.load().
