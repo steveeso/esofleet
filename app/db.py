@@ -94,6 +94,7 @@ def _migrate(db):
     _seed_common_names(db)
     _seed_whiteboard_statuses(db)
     _grant_new_permission(db, "0008_grant_whiteboard_edit", "whiteboard.edit")
+    _seed_mechanic_role(db)
     _refresh_warehouse_location_text(db)
 
     db.commit()
@@ -193,6 +194,25 @@ def _seed_roles(db):
                 "INSERT OR IGNORE INTO role_permissions (role, permission) VALUES (?, ?)",
                 (role, perm),
             )
+    _mark_migration_applied(db, name)
+
+
+def _seed_mechanic_role(db):
+    """One-time only: the built-in Mechanic role for databases created
+    before it existed (new ones get it from 0003_seed_roles). Nobody is
+    moved into it -- an admin assigns it on the Users page."""
+    name = "0009_seed_mechanic_role"
+    if _migration_applied(db, name):
+        return
+    description, perms = permissions.BUILTIN_ROLES["mechanic"]
+    db.execute(
+        "INSERT OR IGNORE INTO roles (name, description, is_builtin) VALUES ('mechanic', ?, 1)",
+        (description,),
+    )
+    for perm in perms:
+        db.execute(
+            "INSERT OR IGNORE INTO role_permissions (role, permission) VALUES ('mechanic', ?)", (perm,)
+        )
     _mark_migration_applied(db, name)
 
 

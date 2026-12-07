@@ -42,6 +42,7 @@ BUILTIN_ROLES = {
     "admin": ("Full access, including managing users and roles.", list(ALL_KEYS)),
     "editor": ("Can add and change everything.", list(ALL_KEYS)),
     "viewer": ("Read-only.", []),
+    "mechanic": ("Uses the shop Whiteboard; everything else read-only.", ["whiteboard.edit"]),
 }
 
 

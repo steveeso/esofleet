@@ -196,3 +196,33 @@ def test_unit_page_lists_open_board_jobs(client, units):
 def test_editors_get_the_whiteboard_permission(client):
     login(client, "editor")
     assert client.get("/whiteboard/api/board").get_json()["can_edit"] is True
+
+
+def test_mechanic_role_can_use_the_board_but_not_edit_units(client, app, units):
+    from werkzeug.security import generate_password_hash
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO users (username, password_hash, role) VALUES ('andrew', ?, 'mechanic')",
+            (generate_password_hash("pw"),),
+        )
+        db.commit()
+    login(client, "andrew")
+    assert client.get("/whiteboard/api/board").get_json()["can_edit"] is True
+    _create(client, equipment_id=units["806"], description="x")
+    assert client.get(f"/equipment/{units['806']}/edit").status_code == 403
+
+
+def test_mechanic_role_is_added_to_older_databases(tmp_path):
+    from app import create_app
+    from app.db import _migrate
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "old.sqlite")})
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM role_permissions WHERE role = 'mechanic'")
+        db.execute("DELETE FROM roles WHERE name = 'mechanic'")
+        db.execute("DELETE FROM schema_migrations WHERE name = '0009_seed_mechanic_role'")
+        db.commit()
+        _migrate(db)
+        perms = [r[0] for r in db.execute("SELECT permission FROM role_permissions WHERE role = 'mechanic'")]
+        assert perms == ["whiteboard.edit"]
