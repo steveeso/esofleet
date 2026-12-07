@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash
 
 from .. import permissions
 from ..db import get_db
+from ..initials import auto_initials, clean_initials
 from .auth import admin_required
 
 bp = Blueprint("users", __name__, url_prefix="/users")
@@ -15,7 +16,7 @@ ROLE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,29}$")
 
 def _user_or_404(db, user_id):
     user = db.execute(
-        "SELECT id, username, role, created_at FROM users WHERE id = ?", (user_id,)
+        "SELECT id, username, role, created_at, initials FROM users WHERE id = ?", (user_id,)
     ).fetchone()
     if user is None:
         abort(404)
@@ -90,7 +91,23 @@ def detail(user_id):
         user=user, roles=permissions.role_names(db), groups=permissions.groups(),
         role_perms=role_perms, overrides=overrides, effective=effective,
         is_admin_role=user["role"] == permissions.ADMIN_ROLE,
+        auto_initials=auto_initials(user["username"]),
     )
+
+
+@bp.route("/<int:user_id>/initials", methods=("POST",))
+@admin_required
+def set_initials(user_id):
+    db = get_db()
+    user = _user_or_404(db, user_id)
+    value, error = clean_initials(db, request.form.get("initials"), user_id)
+    if error:
+        flash(error, "error")
+    else:
+        db.execute("UPDATE users SET initials = ? WHERE id = ?", (value, user_id))
+        db.commit()
+        flash(f"{user['username']} shows as {value or auto_initials(user['username'])} on the Whiteboard.", "success")
+    return redirect(url_for("users.detail", user_id=user_id))
 
 
 @bp.route("/<int:user_id>/role", methods=("POST",))

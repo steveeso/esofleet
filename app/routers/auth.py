@@ -5,6 +5,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import permissions
 from ..db import get_db
+from ..initials import auto_initials, clean_initials
 
 bp = Blueprint("auth", __name__, url_prefix="/auth")
 
@@ -139,4 +140,21 @@ def change_password():
             flash("Password changed.", "success")
             return redirect(url_for("dashboard.index"))
 
-    return render_template("auth/password.html")
+    mine = get_db().execute("SELECT initials FROM users WHERE id = ?", (g.user["id"],)).fetchone()
+    return render_template("auth/password.html", auto=auto_initials(g.user["username"]),
+                           initials=mine["initials"] if mine else None)
+
+
+@bp.route("/initials", methods=("POST",))
+@login_required
+def set_initials():
+    """Anyone can pick their own Whiteboard initials. Blank = automatic."""
+    db = get_db()
+    value, error = clean_initials(db, request.form.get("initials"), g.user["id"])
+    if error:
+        flash(error, "error")
+    else:
+        db.execute("UPDATE users SET initials = ? WHERE id = ?", (value, g.user["id"]))
+        db.commit()
+        flash(f"Your initials are now {value or auto_initials(g.user['username'])}.", "success")
+    return redirect(url_for("auth.change_password"))

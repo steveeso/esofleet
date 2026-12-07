@@ -587,3 +587,66 @@ def test_tv_page_loads_read_only(client, units):
     assert page.status_code == 200
     html = page.get_data(as_text=True)
     assert 'id="tv"' in html and "wb-add" not in html
+
+
+# --- initials each person picks ---------------------------------------------
+
+def _mech_initials(client):
+    return {u["username"]: u["initials"] for u in client.get("/whiteboard/api/board").get_json()["users"]}
+
+
+def test_everyone_can_pick_their_own_initials(client, units):
+    login(client, "editor")
+    assert _mech_initials(client)["editor"] == "ED", "made from the username until picked"
+    r0 = _rev(client)
+    resp = client.post("/auth/initials", data={"initials": " Seb "})
+    assert resp.status_code == 302
+    assert _mech_initials(client)["editor"] == "Seb", "kept as typed"
+    assert _rev(client) > r0, "screens showing the board pick it up"
+    client.post("/auth/initials", data={"initials": ""})
+    assert _mech_initials(client)["editor"] == "ED", "blank goes back to automatic"
+
+
+def test_initials_are_checked(client, units):
+    login(client, "viewer")
+    for bad in ("A", "ABCD", "A.B", "é1"):
+        client.post("/auth/initials", data={"initials": bad})
+        assert _mech_initials(client)["viewer"] == "VI", bad
+    # Someone else's initials, picked or automatic, any case: refused.
+    client.post("/auth/initials", data={"initials": "ed"})
+    assert _mech_initials(client)["viewer"] == "VI"
+    page = client.get("/auth/password").get_data(as_text=True)
+    assert "editor already uses ED" in page
+
+
+def test_admin_sets_initials_for_someone(client, app, units):
+    with app.app_context():
+        uid = get_db().execute("SELECT id FROM users WHERE username = 'editor'").fetchone()[0]
+    login(client, "editor")
+    assert client.post(f"/users/{uid}/initials", data={"initials": "AB"}).status_code in (302, 403)
+    assert _mech_initials(client)["editor"] == "ED", "only admins set other people's"
+    client.get("/auth/logout")
+    login(client, "admin")
+    client.post(f"/users/{uid}/initials", data={"initials": "AB"})
+    assert _mech_initials(client)["editor"] == "AB"
+    assert 'value="AB"' in client.get(f"/users/{uid}").get_data(as_text=True)
+
+
+def test_initials_trigger_refreshed_on_older_databases(tmp_path):
+    import sqlite3
+    from app import create_app
+    path = tmp_path / "old.sqlite"
+    create_app({"DATABASE": str(path), "TESTING": True})
+    con = sqlite3.connect(path)
+    # As an older database had it: the trigger only watching username.
+    con.execute("DROP TRIGGER wb_rev_users_update")
+    con.execute("""CREATE TRIGGER wb_rev_users_update AFTER UPDATE OF username ON users
+                   BEGIN UPDATE wb_revision SET rev = rev + 1 WHERE id = 1; END""")
+    con.execute("DELETE FROM schema_migrations WHERE name = '0011_board_watch_user_initials'")
+    con.execute("INSERT INTO users (username, password_hash) VALUES ('x', 'x')")
+    con.commit(); con.close()
+    create_app({"DATABASE": str(path), "TESTING": True})
+    con = sqlite3.connect(path)
+    before = con.execute("SELECT rev FROM wb_revision").fetchone()[0]
+    con.execute("UPDATE users SET initials = 'XX' WHERE username = 'x'")
+    assert con.execute("SELECT rev FROM wb_revision").fetchone()[0] > before

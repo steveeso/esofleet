@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import find_unit_by_number, get_db
+from ..initials import initials_for
 from .auth import login_required, permission_required
 from .equipment import RETIRED, set_unit_status
 
@@ -48,13 +49,6 @@ def _username():
     return g.user["username"] if getattr(g, "user", None) is not None else None
 
 
-def initials(username):
-    """"steve.eso" -> "SE", "Mike" -> "MI": first letter of each part if the
-    name has separators, else its first two letters."""
-    parts = [p for p in re.split(r"[\s._\-]+", username or "") if p]
-    if len(parts) >= 2:
-        return (parts[0][0] + parts[1][0]).upper()
-    return (parts[0][:2] if parts else "?").upper()
 
 
 def _clean_iso(value):
@@ -81,8 +75,8 @@ def default_status_id(db):
 
 def _users(db):
     return [
-        {"id": u["id"], "username": u["username"], "initials": initials(u["username"])}
-        for u in db.execute("SELECT id, username FROM users ORDER BY username COLLATE NOCASE")
+        {"id": u["id"], "username": u["username"], "initials": initials_for(u)}
+        for u in db.execute("SELECT id, username, initials FROM users ORDER BY username COLLATE NOCASE")
     ]
 
 

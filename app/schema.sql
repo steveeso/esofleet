@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS users (
     username TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'editor',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    initials TEXT  -- Whiteboard initials they picked; NULL = made from username
 );
 
 -- users.role names a row here (checked in the app, not with a foreign key,

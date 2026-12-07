@@ -108,6 +108,10 @@ def _migrate(db):
     _ensure_column(db, "wb_jobs", "parts_eta_text", "TEXT")
     _ensure_column(db, "wb_jobs", "parts_eta_iso", "TEXT")
     _flag_parts_eta_status(db)
+    # Whiteboard initials each person picks ("Eso", "Seb", "AB"). Nullable:
+    # nobody has chosen yet, so everyone keeps the ones made from their name.
+    _ensure_column(db, "users", "initials", "TEXT")
+    _rewatch_user_initials(db)
     _ensure_board_revision_triggers(db)
     _refresh_warehouse_location_text(db)
 
@@ -370,7 +374,7 @@ BOARD_WATCHED = {
     "wb_jobs": None, "wb_job_mechanics": None, "wb_job_notes": None, "wb_shop_notes": None,
     "wb_statuses": None, "equipment_tags": None,
     "equipment": "status, status_changed_at, common_name, priority, unit_number, year, make, model",
-    "users": "username",
+    "users": "username, initials",
 }
 
 
@@ -385,6 +389,16 @@ def _ensure_board_revision_triggers(db):
                     AFTER {on} ON {table}
                     BEGIN UPDATE wb_revision SET rev = rev + 1 WHERE id = 1; END"""
             )
+
+
+def _rewatch_user_initials(db):
+    """One-time only: the users UPDATE trigger was made watching just
+    username. Drop it so it's made again watching initials too."""
+    name = "0011_board_watch_user_initials"
+    if _migration_applied(db, name):
+        return
+    db.execute("DROP TRIGGER IF EXISTS wb_rev_users_update")
+    _mark_migration_applied(db, name)
 
 
 def _flag_parts_eta_status(db):

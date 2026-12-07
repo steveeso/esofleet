@@ -26,6 +26,19 @@
   </div>
 
   <div class="panel" style="padding: 20px;">
+    <h2 class="section-title">Whiteboard initials</h2>
+    <form method="post" action="{{ url_for('users.set_initials', user_id=user['id']) }}">
+      <div class="field" style="margin-bottom: 14px;">
+        <label for="initials">2 or 3 letters, like AB or Seb</label>
+        <input type="text" id="initials" name="initials" value="{{ user['initials'] or '' }}" placeholder="{{ auto_initials }}"
+               maxlength="3" autocomplete="off" autocapitalize="off">
+        <div class="hint">Blank = {{ auto_initials }}, made from the username.</div>
+      </div>
+      <button type="submit" class="btn" style="width: 100%; justify-content: center;">Save initials</button>
+    </form>
+  </div>
+
+  <div class="panel" style="padding: 20px;">
     <h2 class="section-title">Reset password</h2>
     <form method="post" action="{{ url_for('users.set_password', user_id=user['id']) }}">
       <div class="field" style="margin-bottom: 14px;">
