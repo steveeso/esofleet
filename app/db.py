@@ -83,6 +83,14 @@ def _migrate(db):
     _ensure_column(db, "equipment", "engine_configuration", "TEXT")
     _ensure_column(db, "equipment", "factory_gvw", "TEXT")
     _ensure_column(db, "reports", "comment_id", "INTEGER")
+    # Unit-record fields the Whiteboard needs (docs/whiteboard-spec.md).
+    # All nullable, so existing rows are untouched: no common name, no
+    # priority (shown as Standard), status-change date unknown.
+    _ensure_column(db, "equipment", "common_name", "TEXT")
+    _ensure_column(db, "equipment", "priority", "TEXT")
+    _ensure_column(db, "equipment", "status_changed_at", "TEXT")
+    _ensure_column(db, "equipment", "status_changed_by", "TEXT")
+    _seed_common_names(db)
     _refresh_warehouse_location_text(db)
 
     db.commit()
@@ -218,6 +226,57 @@ def _grant_new_permission(db, name, permission):
             "INSERT OR IGNORE INTO role_permissions (role, permission) VALUES ('editor', ?)",
             (permission,),
         )
+    _mark_migration_applied(db, name)
+
+
+# Call signs / nicknames the shop already uses, from the Whiteboard spec.
+# (unit number, common name, [aliases])
+SEED_COMMON_NAMES = [
+    ("805", "Engine 5", []),
+    ("806", "Ladder 6", []),
+    ("808", "Engine 8", []),
+    ("852", "Med 1", []),
+    ("025", "Flusher Truck", ["Vac Truck"]),
+    ("027", "Sweeper", []),
+]
+
+
+def find_unit_by_number(db, number):
+    """The equipment row whose unit number matches, ignoring leading zeros
+    ("025" finds unit "25" and vice versa). None if there's no match or
+    more than one (e.g. both "25" and "025" exist) -- better to skip than
+    to guess."""
+    wanted = number.strip().lstrip("0") or "0"
+    rows = db.execute(
+        "SELECT * FROM equipment WHERE (CASE WHEN LTRIM(unit_number, '0') = '' THEN '0' ELSE LTRIM(unit_number, '0') END) = ?",
+        (wanted,),
+    ).fetchall()
+    return rows[0] if len(rows) == 1 else None
+
+
+def _seed_common_names(db):
+    """One-time only: fill in the known Common Names. Never overwrites a
+    common name someone has already typed, and a unit that isn't in the
+    database is just skipped (and logged), not created."""
+    name = "0006_seed_common_names"
+    if _migration_applied(db, name):
+        return
+    # A brand-new, empty database: wait until units exist (e.g. after a CSV
+    # import) rather than marking this done with nothing to name.
+    if db.execute("SELECT 1 FROM equipment LIMIT 1").fetchone() is None:
+        return
+    for number, common_name, aliases in SEED_COMMON_NAMES:
+        unit = find_unit_by_number(db, number)
+        if unit is None:
+            current_app.logger.warning("Common Name seed: no single unit %s found, skipped", number)
+            continue
+        if not (unit["common_name"] or "").strip():
+            db.execute("UPDATE equipment SET common_name = ? WHERE id = ?", (common_name, unit["id"]))
+        for alias in aliases:
+            db.execute(
+                "INSERT OR IGNORE INTO equipment_aliases (equipment_id, alias) VALUES (?, ?)",
+                (unit["id"], alias),
+            )
     _mark_migration_applied(db, name)
 
 

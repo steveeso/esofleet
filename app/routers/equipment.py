@@ -5,7 +5,7 @@ import json
 import sqlite3
 from datetime import date
 
-from flask import Blueprint, Response, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import get_db
 from ..vpic import decode_vin, decode_vins_batch, is_valid_vin
@@ -35,6 +35,10 @@ FLEET_STATUSES = ["active", "repair_required", "urgent_repair_required", "out_of
 # instead.
 RETIRED = "retired"
 STATUSES = FLEET_STATUSES + [RETIRED]
+# How much it matters when a unit is down. NULL in the database means
+# Standard, so units that predate the field need no backfill.
+PRIORITIES = ["Critical", "High", "Standard"]
+DEFAULT_PRIORITY = "Standard"
 METER_TYPES = ["kilometers", "hours", "miles"]
 FUEL_TYPES = ["gasoline", "diesel", "propane", "electric", "other"]
 # Not enforced in the database — expected to grow over time.
@@ -161,9 +165,11 @@ def list_equipment():
         query += """ AND (
             unit_number LIKE ? OR make LIKE ? OR model LIKE ?
             OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
+            OR common_name LIKE ?
+            OR id IN (SELECT equipment_id FROM equipment_aliases WHERE alias LIKE ?)
         )"""
         like = f"%{q}%"
-        params += [like] * 6
+        params += [like] * 8
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {SORT_COLUMNS[sort]} {direction.upper()}"
@@ -677,13 +683,14 @@ def import_confirm():
             cur = db.execute(
                 """INSERT INTO equipment
                    (unit_number, equipment_type, make, model, year, serial_number,
-                    license_plate, fuel_type, meter_type, status, assigned_to, notes)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    license_plate, fuel_type, meter_type, status, assigned_to, notes,
+                    status_changed_at, status_changed_by)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)""",
                 (
                     data["unit_number"], data["equipment_type"], data["make"], data["model"],
                     data["year"], data["serial_number"], data["license_plate"],
                     data["fuel_type"], data["meter_type"], data["status"],
-                    data["assigned_to"], data["notes"],
+                    data["assigned_to"], data["notes"], _current_username(),
                 ),
             )
             equipment_id = cur.lastrowid
@@ -748,6 +755,56 @@ def _info_items_for(db, equipment_id):
         "SELECT * FROM equipment_info_items WHERE equipment_id = ? ORDER BY sort_order, label",
         (equipment_id,),
     ).fetchall()
+
+
+def aliases_for(db, equipment_id):
+    return [
+        r["alias"] for r in db.execute(
+            "SELECT alias FROM equipment_aliases WHERE equipment_id = ? ORDER BY alias COLLATE NOCASE",
+            (equipment_id,),
+        )
+    ]
+
+
+def _parse_aliases(text):
+    """"Vac Truck, vac" -> ["Vac Truck", "vac"]: comma-separated, trimmed,
+    blanks and case-insensitive repeats dropped, order kept."""
+    out, seen = [], set()
+    for part in (text or "").split(","):
+        alias = " ".join(part.split())
+        if alias and alias.lower() not in seen:
+            seen.add(alias.lower())
+            out.append(alias)
+    return out
+
+
+def _save_aliases(db, equipment_id, aliases):
+    db.execute("DELETE FROM equipment_aliases WHERE equipment_id = ?", (equipment_id,))
+    for alias in aliases:
+        db.execute(
+            "INSERT OR IGNORE INTO equipment_aliases (equipment_id, alias) VALUES (?, ?)",
+            (equipment_id, alias),
+        )
+
+
+def _current_username():
+    return g.user["username"] if getattr(g, "user", None) is not None else None
+
+
+def set_unit_status(db, equipment_id, status):
+    """Change a unit's status and silently stamp when and by whom, so
+    "days down" can be counted later. A no-op (no new stamp) if the status
+    isn't actually changing. Returns True if it changed. Doesn't commit."""
+    row = db.execute("SELECT status FROM equipment WHERE id = ?", (equipment_id,)).fetchone()
+    if row is None or row["status"] == status:
+        return False
+    db.execute(
+        """UPDATE equipment SET status = ?, status_changed_at = datetime('now'),
+               status_changed_by = ?, updated_at = datetime('now')
+           WHERE id = ?""",
+        (status, _current_username(), equipment_id),
+    )
+    return True
 
 
 def record_meter_reading(db, equipment_id, reading, recorded_at, notes=None):
@@ -868,6 +925,7 @@ def detail(equipment_id):
     return render_template(
         "equipment/detail.html",
         item=item,
+        aliases=aliases_for(db, equipment_id),
         records=records,
         custom_fields=custom_fields,
         enabled_fields=enabled_fields,
@@ -895,6 +953,10 @@ def _read_equipment_form(form):
         "status": form.get("status", "active"),
         "meter_type": form.get("meter_type") if form.get("meter_type") in METER_TYPES else "kilometers",
         "meter_reading": form.get("meter_reading") or 0,
+        "common_name": " ".join(form.get("common_name", "").split()) or None,
+        "aliases_text": form.get("aliases", ""),
+        # Standard is stored as NULL, same as a unit that predates the field.
+        "priority": form.get("priority") if form.get("priority") in ("Critical", "High") else None,
     }
 
 
@@ -912,13 +974,16 @@ def new():
             try:
                 cur = db.execute(
                     """INSERT INTO equipment
-                       (unit_number, equipment_type, make, model, meter_type, status)
-                       VALUES (?, ?, ?, ?, ?, ?)""",
+                       (unit_number, equipment_type, make, model, meter_type, status,
+                        common_name, priority, status_changed_at, status_changed_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)""",
                     (
                         data["unit_number"], data["equipment_type"], data["make"], data["model"],
-                        data["meter_type"], data["status"],
+                        data["meter_type"], data["status"], data["common_name"], data["priority"],
+                        _current_username(),
                     ),
                 )
+                _save_aliases(db, cur.lastrowid, _parse_aliases(data["aliases_text"]))
                 record_meter_reading(
                     db, cur.lastrowid, int(data["meter_reading"] or 0), date.today().isoformat()
                 )
@@ -932,13 +997,13 @@ def new():
         return render_template(
             "equipment/form.html", item=data, statuses=STATUSES, custom_fields=[],
             enabled_fields=set(), optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
-            meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, mode="new",
+            meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="new",
         )
 
     return render_template(
         "equipment/form.html", item={}, statuses=STATUSES, custom_fields=[],
         enabled_fields=set(), optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
-        meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, mode="new",
+        meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="new",
     )
 
 
@@ -960,14 +1025,16 @@ def edit(equipment_id):
             try:
                 db.execute(
                     """UPDATE equipment SET
-                        unit_number=?, equipment_type=?, make=?, model=?, meter_type=?, status=?,
-                        updated_at=datetime('now')
+                        unit_number=?, equipment_type=?, make=?, model=?, meter_type=?,
+                        common_name=?, priority=?, updated_at=datetime('now')
                        WHERE id=?""",
                     (
                         data["unit_number"], data["equipment_type"], data["make"], data["model"],
-                        data["meter_type"], data["status"], equipment_id,
+                        data["meter_type"], data["common_name"], data["priority"], equipment_id,
                     ),
                 )
+                set_unit_status(db, equipment_id, data["status"])
+                _save_aliases(db, equipment_id, _parse_aliases(data["aliases_text"]))
                 new_reading = int(data["meter_reading"] or 0)
                 if new_reading != item["meter_reading"]:
                     record_meter_reading(db, equipment_id, new_reading, date.today().isoformat())
@@ -982,13 +1049,15 @@ def edit(equipment_id):
         return render_template(
             "equipment/form.html", item=data, statuses=STATUSES, custom_fields=custom_fields,
             enabled_fields=enabled_fields, optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
-            meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, mode="edit",
+            meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="edit",
         )
 
+    item = dict(item)
+    item["aliases_text"] = ", ".join(aliases_for(db, equipment_id))
     return render_template(
-        "equipment/form.html", item=dict(item), statuses=STATUSES, custom_fields=custom_fields,
+        "equipment/form.html", item=item, statuses=STATUSES, custom_fields=custom_fields,
         enabled_fields=enabled_fields, optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
-        meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, mode="edit",
+        meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="edit",
     )
 
 

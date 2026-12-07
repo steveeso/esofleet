@@ -34,6 +34,28 @@
     </div>
 
     <div class="field">
+      <label for="common_name">Common Name</label>
+      <input type="text" id="common_name" name="common_name" value="{{ item.get('common_name') or '' }}" placeholder="e.g. Ladder 6">
+      <div class="hint">What the shop calls it. Shown next to the unit number.</div>
+    </div>
+    <div class="field">
+      <label for="aliases">Also known as</label>
+      <input type="text" id="aliases" name="aliases" value="{{ item.get('aliases_text') or '' }}" placeholder="e.g. Vac Truck, vac">
+      <div class="hint">Other names to search by, separated by commas.</div>
+    </div>
+
+    <div class="field">
+      <label for="priority">Priority</label>
+      <select id="priority" name="priority">
+        {% for p in priorities %}
+        <option value="{{ p }}" {{ 'selected' if (item.get('priority') or 'Standard') == p }}>{{ p }}</option>
+        {% endfor %}
+      </select>
+      <div class="hint">How much it matters when this unit is down.</div>
+    </div>
+    <div></div>
+
+    <div class="field">
       <label for="status">Status *</label>
       <select id="status" name="status">
         {% for s in statuses %}

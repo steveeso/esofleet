@@ -362,3 +362,15 @@ CREATE TABLE IF NOT EXISTS comments (
 
 CREATE INDEX IF NOT EXISTS idx_comments_item ON comments(catalog_item_id);
 CREATE INDEX IF NOT EXISTS idx_comments_equipment ON comments(equipment_id);
+
+-- Other names a unit goes by, for finding it by what people actually call
+-- it ("vac" for the flusher truck). The unit's main nickname is
+-- equipment.common_name ("Ladder 6"); these are extra search terms only.
+CREATE TABLE IF NOT EXISTS equipment_aliases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+    alias TEXT NOT NULL,
+    UNIQUE (equipment_id, alias COLLATE NOCASE)
+);
+
+CREATE INDEX IF NOT EXISTS idx_equipment_aliases_equipment ON equipment_aliases(equipment_id);

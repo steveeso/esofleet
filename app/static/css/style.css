@@ -1061,3 +1061,16 @@ a.tag:hover { text-decoration: none; background: #E0E2EC; }
   .comment-form { flex-direction: column; align-items: stretch; }
 }
 .report-link { margin-top: 6px; font-size: 13.5px; }
+
+/* Unit-record additions for the Whiteboard: Common Name and Priority. */
+.muted { color: var(--color-ink-muted); }
+.common-name { font-family: inherit; color: var(--color-ink-muted); }
+/* Deliberately not a traffic-light colour (that's the status's job), so a
+   down Critical unit stands out rather than blending in with red/amber. */
+.priority-badge {
+  display: inline-block; padding: 1px 7px; border-radius: 4px;
+  font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em;
+  font-family: inherit; vertical-align: middle;
+}
+.priority-badge.priority-critical { background: #3B2A6B; color: #fff; }
+.priority-badge.priority-high { background: #E4DEF5; color: #3B2A6B; }
