@@ -306,6 +306,16 @@
   }
   drawClock();
   setInterval(drawClock, 10000);
+
+  // Way back to the normal board (also leaves full screen). Small and dim:
+  // nobody should hit it by accident on a touch TV.
+  var exit = el('a', 'tv-exit', 'Exit');
+  exit.href = URLS.board.replace(/api\/board$/, '');
+  exit.title = 'Back to the normal board';
+  exit.addEventListener('click', function () {
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+  });
+  clockEl.parentNode.appendChild(exit);
   // Dates ("Tomorrow", "2 days late", days down) move at midnight.
   setInterval(function () { if (data) draw(); }, 5 * 60000);
 
