@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if single %}{{ suppliers[0]['name'] }}{% else %}Supplier directory{% endif %} · {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/print-directory.css') }}">
+</head>
+<body class="pd-body">
+
+<div class="pd-toolbar no-print">
+  <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
+  <a class="btn" href="{{ url_for('suppliers.detail', supplier_id=suppliers[0]['id']) if single else url_for('suppliers.list_suppliers', **request.args) }}">Back</a>
+  <span class="pd-hint">To get a PDF, pick “Save as PDF” as the printer.</span>
+</div>
+
+<main class="pd-page">
+  <header class="pd-head">
+    <div>
+      <h1>{% if single %}{{ suppliers[0]['name'] }}{% else %}Supplier directory{% endif %}</h1>
+      <div class="pd-sub">
+        {{ app_name }}
+        {% if not single %} · {{ suppliers|length }} supplier{{ '' if suppliers|length == 1 else 's' }}{% endif %}
+        {% if filters %} · {{ filters|join(', ') }}{% endif %}
+      </div>
+    </div>
+    <div class="pd-date">Printed {{ printed_on }}</div>
+  </header>
+
+  {% if not suppliers %}
+  <p class="pd-empty">No suppliers match these filters.</p>
+  {% endif %}
+
+  {% for s in suppliers %}
+  {% set cats = categories_by_supplier[s['id']] %}
+  {% set brands = brands_by_supplier[s['id']] %}
+  {% set people = contacts[s['id']] %}
+  <section class="pd-supplier">
+    {% if not single %}
+    <h2>{{ s['name'] }}{% if not s['is_active'] %} <span class="pd-inactive">Inactive</span>{% endif %}</h2>
+    {% elif not s['is_active'] %}
+    <p><span class="pd-inactive">Inactive</span></p>
+    {% endif %}
+
+    <dl class="pd-facts">
+      {% if s['phone'] %}<div><dt>Phone</dt><dd>{{ s['phone'] }}</dd></div>{% endif %}
+      {% if s['email'] %}<div><dt>Email</dt><dd>{{ s['email'] }}</dd></div>{% endif %}
+      {% if s['website'] %}<div><dt>Website</dt><dd>{{ s['website'] }}</dd></div>{% endif %}
+      {% if s['account_number'] %}<div><dt>Our account #</dt><dd class="mono">{{ s['account_number'] }}</dd></div>{% endif %}
+      {% if s['address'] %}<div><dt>Address</dt><dd class="pre-line">{{ s['address'] }}</dd></div>{% endif %}
+      {% if s['hours'] %}<div><dt>Hours</dt><dd class="pre-line">{{ s['hours'] }}</dd></div>{% endif %}
+      {% if cats %}<div><dt>Categories</dt><dd>{{ cats|map(attribute='name')|join(', ') }}</dd></div>{% endif %}
+      {% if brands %}<div><dt>Brands / lines</dt><dd>{{ brands|join(', ') }}</dd></div>{% endif %}
+    </dl>
+
+    {% if people %}
+    <table class="pd-contacts">
+      <thead><tr><th>Contact</th><th>Role</th><th>Direct</th><th>Cell</th><th>Email</th></tr></thead>
+      <tbody>
+        {% for c in people %}
+        <tr>
+          <td><strong>{{ c['name'] }}</strong>{% if c['notes'] %}<div class="pd-cnote pre-line">{{ c['notes'] }}</div>{% endif %}</td>
+          <td>{{ c['role'] or '' }}</td>
+          <td class="pd-nowrap">{{ c['direct_phone'] or '' }}</td>
+          <td class="pd-nowrap">{{ c['cell_phone'] or '' }}</td>
+          <td>{{ c['email'] or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% if s['notes'] %}
+    <div class="pd-notes"><span class="pd-label">Notes</span><div class="pre-line">{{ s['notes'] }}</div></div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</main>
+</body>
+</html>

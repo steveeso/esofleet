@@ -8,6 +8,7 @@
     <div class="subtitle">{{ suppliers|length }} supplier{{ '' if suppliers|length == 1 else 's' }}{% if show != 'active' %} ({{ show }}){% endif %}</div>
   </div>
   <div class="actions">
+    <a href="{{ url_for('suppliers.print_view', **request.args) }}" class="btn" title="A printable list of these suppliers and their contacts">Print / PDF</a>
     <a href="{{ url_for('suppliers.categories') }}" class="btn">Categories</a>
     {% if can('suppliers.edit') %}
     <a href="{{ url_for('suppliers.new') }}" class="btn btn-primary">+ Add supplier</a>

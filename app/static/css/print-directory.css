@@ -1,0 +1,61 @@
+/* Printable directories (Suppliers > Print / PDF). A plain page that reads
+   well on paper: no sidebar, black on white, each entry kept on one page. */
+.pd-body { background: #E9ECEF; margin: 0; color: #111; }
+.pd-toolbar {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 10px 16px; background: #1B2430; color: #C9D1D9;
+}
+.pd-hint { font-size: 13px; }
+.pd-page {
+  max-width: 8.5in; margin: 18px auto; padding: 0.6in 0.7in; background: #fff; box-sizing: border-box;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.15); font-size: 11pt; line-height: 1.35;
+}
+.pd-head {
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+  border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 14px;
+}
+.pd-head h1 { margin: 0; font-size: 20pt; }
+.pd-sub, .pd-date { font-size: 9.5pt; color: #555; }
+.pd-date { white-space: nowrap; }
+.pd-empty { color: #555; }
+
+.pd-supplier { padding: 10px 0 12px; border-bottom: 1px solid #CCC; break-inside: avoid; page-break-inside: avoid; }
+.pd-supplier:last-child { border-bottom: 0; }
+.pd-supplier h2 { margin: 0 0 6px; font-size: 13.5pt; }
+.pd-inactive {
+  font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+  border: 1px solid #888; color: #555; border-radius: 3px; padding: 0 5px; vertical-align: middle;
+}
+.pd-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 24px; margin: 0; }
+.pd-facts div { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; }
+.pd-facts dt, .pd-label { color: #666; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.04em; padding-top: 1.5pt; }
+.pd-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.pd-contacts { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 10pt; table-layout: fixed; }
+.pd-contacts th:nth-child(1) { width: 26%; }
+.pd-contacts th:nth-child(2) { width: 18%; }
+.pd-contacts th:nth-child(3), .pd-contacts th:nth-child(4) { width: 15%; }
+.pd-contacts th { background: none; }
+.pd-contacts th {
+  text-align: left; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.04em; color: #666;
+  border-bottom: 1px solid #999; padding: 2px 6px 2px 0;
+}
+.pd-contacts td { padding: 3px 6px 3px 0; border-bottom: 1px solid #EEE; vertical-align: top; overflow-wrap: anywhere; }
+.pd-nowrap { white-space: nowrap; }
+.pd-cnote { font-size: 9pt; color: #555; }
+.pd-notes { margin-top: 8px; }
+.pd-notes .pd-label { display: block; margin-bottom: 1px; }
+
+@media (max-width: 700px) {
+  .pd-page { margin: 0; padding: 18px 16px; box-shadow: none; }
+  .pd-facts { grid-template-columns: 1fr; }
+}
+
+@media print {
+  @page { margin: 0.55in 0.6in; }
+  .pd-body { background: #fff; }
+  .no-print { display: none !important; }
+  .pd-page { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+  .pd-supplier h2 { break-after: avoid; }
+}
+.pd-facts .mono { font-size: inherit; color: inherit; }

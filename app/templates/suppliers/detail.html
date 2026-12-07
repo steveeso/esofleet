@@ -18,6 +18,7 @@
   </div>
   <div class="actions">
     <a href="{{ url_for('suppliers.list_suppliers') }}" class="btn">All suppliers</a>
+    <a href="{{ url_for('suppliers.print_view', id=supplier['id']) }}" class="btn">Print / PDF</a>
     {% if can('suppliers.edit') %}
     <a href="{{ url_for('suppliers.edit', supplier_id=supplier['id']) }}" class="btn btn-primary">Edit supplier</a>
     {% endif %}

@@ -232,3 +232,44 @@ def test_category_list_editing(app, client):
 def test_nav_has_suppliers_link(client):
     login(client, "viewer")
     assert b'href="/suppliers/"' in client.get("/").data
+
+
+def test_print_view_lists_suppliers_with_contacts_and_follows_filters(app, client):
+    login(client, "editor")
+    filters = _category_id(app, "Filters")
+    a = _add_supplier(client, category_ids=[str(filters)], address="12 Main St\nOttawa", notes="Ask for Dave")
+    _add_supplier(client, name="Tire Town", phone="613 555 0000", brands="")
+    client.post(f"/suppliers/{a}/contacts/new", data={"name": "Dave", "role": "Parts counter", "cell_phone": "613 555 9999"})
+    b_inactive = _add_supplier(client, name="Old Supplier")
+    client.post(f"/suppliers/{b_inactive}/deactivate")
+    client.get("/auth/logout")
+    login(client, "viewer")   # anyone who can read suppliers can print them
+
+    # The list and detail pages offer it.
+    assert "/suppliers/print" in client.get("/suppliers/").get_data(as_text=True)
+    assert f"/suppliers/print?id={a}" in client.get(f"/suppliers/{a}").get_data(as_text=True)
+
+    page = client.get("/suppliers/print").get_data(as_text=True)
+    assert "Supplier directory" in page and "2 suppliers" in page
+    assert "Bytown Diesel" in page and "Tire Town" in page and "Old Supplier" not in page
+    assert "ACCT-77" in page and "Baldwin, Donaldson" in page and "Ask for Dave" in page
+    assert "Dave" in page and "Parts counter" in page and "613 555 9999" in page
+    assert "window.print()" in page and "sidebar" not in page
+
+    # Same filters as the list.
+    page = client.get(f"/suppliers/print?category={filters}").get_data(as_text=True)
+    assert "Bytown Diesel" in page and "Tire Town" not in page and "category: Filters" in page
+    page = client.get("/suppliers/print?q=tire").get_data(as_text=True)
+    assert "Tire Town" in page and "Bytown Diesel" not in page
+    page = client.get("/suppliers/print?show=inactive").get_data(as_text=True)
+    assert "Old Supplier" in page and "Inactive" in page and "Tire Town" not in page
+
+    # One supplier.
+    page = client.get(f"/suppliers/print?id={a}").get_data(as_text=True)
+    assert "<h1>Bytown Diesel</h1>" in page and "Tire Town" not in page
+    assert client.get("/suppliers/print?id=9999").status_code == 404
+
+
+def test_print_view_requires_login(client):
+    resp = client.get("/suppliers/print")
+    assert resp.status_code == 302 and "/auth/login" in resp.headers["Location"]

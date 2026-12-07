@@ -1,5 +1,6 @@
 import re
 import sqlite3
+from datetime import datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -165,16 +166,14 @@ def _read_supplier_form(form):
     return data, category_ids, brands, error
 
 
-@bp.route("/")
-@login_required
-def list_suppliers():
-    db = get_db()
-    q = request.args.get("q", "").strip()
-    show = request.args.get("show", "active")
+def _filtered_suppliers(db, args):
+    """The supplier list's search: (rows, q, show, category_id) from ?q=&show=&category=."""
+    q = args.get("q", "").strip()
+    show = args.get("show", "active")
     if show not in SHOW_OPTIONS:
         show = "active"
     try:
-        category_id = int(request.args.get("category") or 0) or None
+        category_id = int(args.get("category") or 0) or None
     except ValueError:
         category_id = None
 
@@ -198,8 +197,14 @@ def list_suppliers():
         )"""
         params += [f"%{q}%"] * 4
     query += " ORDER BY s.name COLLATE NOCASE, s.id"
+    return db.execute(query, params).fetchall(), q, show, category_id
 
-    suppliers = db.execute(query, params).fetchall()
+
+@bp.route("/")
+@login_required
+def list_suppliers():
+    db = get_db()
+    suppliers, q, show, category_id = _filtered_suppliers(db, request.args)
     ids = [s["id"] for s in suppliers]
     return render_template(
         "suppliers/list.html",
@@ -208,6 +213,49 @@ def list_suppliers():
         brands_by_supplier=_brands_for(db, ids),
         categories=_all_categories(db),
         q=q, show=show, category_id=category_id,
+    )
+
+
+@bp.route("/print")
+@login_required
+def print_view():
+    """A plain, printable supplier directory (Print or "Save as PDF" from the
+    browser). Takes the list's filters, or ?id= for one supplier."""
+    db = get_db()
+    one = request.args.get("id", type=int)
+    if one:
+        suppliers = [_supplier_or_404(db, one)]
+        q, show, category_id = "", "all", None
+    else:
+        suppliers, q, show, category_id = _filtered_suppliers(db, request.args)
+    ids = [s["id"] for s in suppliers]
+    contacts = {sid: [] for sid in ids}
+    if ids:
+        marks = ",".join("?" * len(ids))
+        for c in db.execute(
+            f"""SELECT * FROM supplier_contacts WHERE supplier_id IN ({marks})
+                ORDER BY sort_order, name COLLATE NOCASE""",
+            ids,
+        ):
+            contacts[c["supplier_id"]].append(c)
+    filters = []
+    if q:
+        filters.append(f'matching "{q}"')
+    if category_id:
+        cat = db.execute("SELECT name FROM supplier_categories WHERE id = ?", (category_id,)).fetchone()
+        if cat:
+            filters.append(f"category: {cat['name']}")
+    if not one and show != "active":
+        filters.append("inactive only" if show == "inactive" else "active and inactive")
+    return render_template(
+        "suppliers/print.html",
+        suppliers=suppliers,
+        contacts=contacts,
+        categories_by_supplier=_categories_for(db, ids),
+        brands_by_supplier=_brands_for(db, ids),
+        filters=filters,
+        single=bool(one),
+        printed_on=f"{datetime.now():%b} {datetime.now().day}, {datetime.now().year}",
     )
 
 
