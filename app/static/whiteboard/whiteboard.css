@@ -80,10 +80,18 @@
 .wb-status-btn:disabled, .wb-mech-btn:disabled, .wb-date-btn:disabled { cursor: default; opacity: 1; }
 
 .wb-done-btn {
-  min-height: 44px; width: 100%; font-size: 1.3rem; cursor: pointer; border-radius: 10px;
+  min-height: 44px; width: 100%; padding: 0 2px; font: inherit; font-size: 0.85rem; font-weight: 700;
+  cursor: pointer; border-radius: 10px;
   border: 1px solid var(--color-green); background: #fff; color: var(--color-green);
 }
-.wb-done-btn:hover { background: var(--color-green); color: #fff; }
+/* First tap arms it, second tap finishes the job. */
+.wb-row.wb-confirm .wb-done-btn { background: var(--color-green); color: #fff; }
+
+/* The always-there empty row at the top, like the clear space on a real
+   whiteboard. It has no Done button: there's nothing to finish yet. */
+.wb-row.wb-blank { background: #FAFBFB; }
+.wb-row.wb-blank .wb-unit-in, .wb-row.wb-blank .wb-desc { border: 1px dashed #C4CBD0; background: #fff; }
+.wb-row.wb-blank .wb-done-btn { visibility: hidden; }
 
 /* Pop-ups */
 .wb-pop {
@@ -124,6 +132,27 @@
 }
 .wb-quick:hover { background: #EAEDEF; }
 .wb-quick-clear { grid-column: 1 / -1; color: var(--color-ink-muted); }
+
+/* Month calendar in the date picker, for exact dates further out. */
+.wb-pop-date { width: 300px; max-height: 85vh; }
+.wb-cal { margin-top: 6px; border-top: 1px solid var(--color-border); padding-top: 6px; }
+.wb-cal-head { display: flex; align-items: center; justify-content: space-between; }
+.wb-cal-title { font-weight: 700; }
+.wb-cal-nav {
+  width: 44px; height: 40px; font-size: 1.4rem; line-height: 1; cursor: pointer;
+  border: 0; border-radius: 8px; background: transparent; color: var(--color-ink);
+}
+.wb-cal-nav:hover { background: #EEF4F6; }
+.wb-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.wb-cal-dow { text-align: center; font-size: 0.72rem; color: var(--color-ink-muted); padding: 2px 0; }
+.wb-cal-day {
+  height: 38px; font: inherit; font-size: 0.95rem; cursor: pointer;
+  border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-ink);
+}
+.wb-cal-day:hover { background: #EEF4F6; }
+.wb-cal-day.wb-cal-past { color: #A3AAB0; }
+.wb-cal-day.wb-cal-today { border-color: var(--color-primary); font-weight: 700; }
+.wb-cal-day.wb-cal-sel { background: var(--color-primary); color: #fff; font-weight: 700; }
 
 /* Toast with Undo */
 .wb-toast {

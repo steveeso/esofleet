@@ -7,8 +7,12 @@
    retried with back-off until it goes through -- nothing typed is lost
    while the page stays open.
 
-   A "+" row isn't created on the server until it has something in it, so
-   an accidental "+" leaves nothing behind. */
+   Like a real whiteboard there's always an empty row at the top to start
+   writing in. It isn't created on the server until it has something in
+   it, and once it has and you move on, a fresh empty row appears above.
+
+   Done takes two taps ("Done" -> "Done?") and still offers Undo: a single
+   tap proved too easy to hit by accident. */
 (function () {
   'use strict';
 
@@ -192,8 +196,8 @@
     var statusBtn = el('button', 'wb-chip wb-status-btn'); statusBtn.type = 'button';
     var mechBtn = el('button', 'wb-mech-btn'); mechBtn.type = 'button';
     var dateBtn = el('button', 'wb-date-btn'); dateBtn.type = 'button';
-    var doneBtn = el('button', 'wb-done-btn', '✓'); doneBtn.type = 'button';
-    doneBtn.setAttribute('aria-label', 'Done'); doneBtn.title = 'Done (you can undo)';
+    var doneBtn = el('button', 'wb-done-btn', 'Done'); doneBtn.type = 'button';
+    doneBtn.title = 'Finish this job (tap twice; you can undo)';
 
     [[cUnit], [cDesc], [el('div', 'wb-c wb-c-status'), statusBtn], [el('div', 'wb-c wb-c-mech'), mechBtn],
      [el('div', 'wb-c wb-c-date'), dateBtn], [el('div', 'wb-c wb-c-done'), doneBtn]].forEach(function (pair) {
@@ -238,15 +242,52 @@
     statusBtn.addEventListener('click', function () { openStatus(row); });
     mechBtn.addEventListener('click', function () { openMechanics(row); });
     dateBtn.addEventListener('click', function () { openDate(row); });
-    doneBtn.addEventListener('click', function () { markDone(row); });
+    doneBtn.addEventListener('click', function () {
+      if (row.confirming) { disarmDone(row); markDone(row); return; }
+      armDone(row);
+    });
+    doneBtn.addEventListener('blur', function () { disarmDone(row); });
 
-    // An untouched "+" row vanishes once you leave it.
     r.addEventListener('focusout', function () {
       setTimeout(function () {
-        if (row.id || r.contains(document.activeElement) || (popFor && popFor.row === row)) return;
-        if (isBlankPatch(row.pending) && !row.job.description && !unitDisplay(row.job)) removeRow(row);
+        if (r.contains(document.activeElement) || (popFor && popFor.row === row)) return;
+        if (row.blank) {
+          // Written in and left: it's a job now; give the board a new blank row.
+          if (hasContent(row)) { settle(row); ensureBlank(); }
+          return;
+        }
+        // An extra empty row left behind is dropped.
+        if (!row.id && !hasContent(row)) removeRow(row);
       }, 300);
     });
+  }
+
+  /* The empty top row has been written in: from now on it's a normal job. */
+  function settle(row) {
+    row.blank = false;
+    row.el.classList.remove('wb-blank');
+    row.ui.unitIn.placeholder = 'Unit #';
+    row.ui.desc.placeholder = "What's wrong?";
+  }
+
+  function hasContent(row) {
+    return !!(row.id || !isBlankPatch(row.pending) || (row.job.description || '').trim() || unitDisplay(row.job));
+  }
+
+  function armDone(row) {
+    row.confirming = true;
+    row.el.classList.add('wb-confirm');
+    row.ui.doneBtn.textContent = 'Done?';
+    clearTimeout(row.confirmTimer);
+    row.confirmTimer = setTimeout(function () { disarmDone(row); }, 4000);
+  }
+
+  function disarmDone(row) {
+    if (!row.confirming) return;
+    row.confirming = false;
+    clearTimeout(row.confirmTimer);
+    row.el.classList.remove('wb-confirm');
+    row.ui.doneBtn.textContent = 'Done';
   }
 
   function autosize(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
@@ -312,7 +353,7 @@
   }
 
   function matches(row, q) {
-    if (!q) return true;
+    if (!q || row.blank) return true;
     var j = row.job, hay = [j.unit_label, j.description];
     if (j.unit) {
       hay.push(j.unit.number, j.unit.number.replace(/^0+/, ''), j.unit.common_name, j.unit.ymm);
@@ -353,8 +394,9 @@
     });
     rowsEl.textContent = '';
     rowsEl.appendChild(frag);
-    if (!rows.length) rowsEl.appendChild(el('div', 'wb-empty', canEdit ? 'Nothing on the board. Tap + Job to add one.' : 'Nothing on the board.'));
-    else if (!shown) rowsEl.appendChild(el('div', 'wb-empty', 'Nothing matches "' + filterEl.value.trim() + '".'));
+    var real = rows.filter(function (r) { return !r.blank; }).length;
+    if (!real) rowsEl.appendChild(el('div', 'wb-empty', canEdit ? 'Nothing else on the board. Start typing in the row above.' : 'Nothing on the board.'));
+    else if (shown <= rows.length - real) rowsEl.appendChild(el('div', 'wb-empty', 'Nothing matches "' + filterEl.value.trim() + '".'));
     rows.forEach(function (r) { if (!r.el.hidden) autosize(r.ui.desc); });
   }
 
@@ -366,27 +408,49 @@
       g.removeChild(row.el);
       if (!g.children.length && g.parentNode) g.parentNode.removeChild(g);
     }
-    if (!rows.length) render();
+    if (!rows.some(function (r) { return !r.blank; })) render();
   }
 
   filterEl.addEventListener('input', render);
 
   // ---------- add / done / undo ------------------------------------------------
 
-  if (addBtn) addBtn.addEventListener('click', function () {
-    filterEl.value = '';
+  function blankJob() {
     var def = st.statuses.filter(function (s) { return s.is_default; })[0] || st.statuses[0];
-    var row = newRow({ id: null, unit: null, unit_label: null, description: '', status_id: def ? def.id : null,
-                       date_text: null, date_iso: null, mechanic_ids: [], affects_unit_status: true }, true);
+    return { id: null, unit: null, unit_label: null, description: '', status_id: def ? def.id : null,
+             date_text: null, date_iso: null, mechanic_ids: [], affects_unit_status: true };
+  }
+
+  /* Make sure the empty row is at the top. Inserted without re-drawing the
+     rest, so it never steals focus from whoever is typing below. */
+  function ensureBlank() {
+    if (!canEdit || rows.some(function (r) { return r.blank; })) return;
+    var row = newRow(blankJob(), true);
+    row.blank = true;
+    row.el.classList.add('wb-blank');
+    row.ui.unitIn.placeholder = 'New job: unit #';
+    row.ui.desc.placeholder = "Start typing what's wrong…";
     rows.unshift(row);
-    render();
+    var box = el('div', 'wb-group');
+    box.appendChild(row.el);
+    rowsEl.insertBefore(box, rowsEl.firstChild);
+    return row;
+  }
+
+  // "+ Job" (handy when scrolled down on a phone) just jumps to the empty row.
+  if (addBtn) addBtn.addEventListener('click', function () {
+    if (filterEl.value) { filterEl.value = ''; render(); }
+    var row = rows.filter(function (r) { return r.blank; })[0] || ensureBlank();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     row.ui.unitIn.focus();
   });
 
   function markDone(row) {
     closePop();
-    if (!row.id && isBlankPatch(row.pending) && !row.job.description) { removeRow(row); return; }
+    if (!hasContent(row)) return;
+    if (row.blank) settle(row);
     removeRow(row);
+    ensureBlank();
     flush(row);
     enqueue(row, function () {
       return withRetry(row, function () { return api('POST', URLS.jobs + '/' + row.id + '/done'); });
@@ -428,6 +492,9 @@
     var left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8));
     var top = r.bottom + 4;
     if (top + ph > window.innerHeight - 8 && r.top - ph - 4 > 8) top = r.top - ph - 4;
+    // Fits neither below nor above (tall date picker, short screen): keep
+    // it all on screen, even if that covers the button that opened it.
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, window.innerHeight - ph - 8);
     popEl.style.left = left + window.scrollX + 'px';
     popEl.style.top = top + window.scrollY + 'px';
     popFor = { row: row, kind: kind };
@@ -544,8 +611,63 @@
         quick.appendChild(clear);
       }
       p.appendChild(quick);
+
+      var cal = el('div', 'wb-cal');
+      p.appendChild(cal);
+      var shown = D.fromIso(row.job.date_iso) || today();
+      function drawCal() {
+        cal.textContent = '';
+        var selected = row.job.date_iso, t = today();
+        var head = el('div', 'wb-cal-head');
+        var prevBtn = el('button', 'wb-cal-nav', '‹'), nextBtn = el('button', 'wb-cal-nav', '›');
+        prevBtn.type = nextBtn.type = 'button';
+        prevBtn.setAttribute('aria-label', 'Previous month');
+        nextBtn.setAttribute('aria-label', 'Next month');
+        prevBtn.addEventListener('click', function () { shown = new Date(shown.getFullYear(), shown.getMonth() - 1, 1); drawCal(); });
+        nextBtn.addEventListener('click', function () { shown = new Date(shown.getFullYear(), shown.getMonth() + 1, 1); drawCal(); });
+        head.appendChild(prevBtn);
+        head.appendChild(el('span', 'wb-cal-title',
+          shown.toLocaleString(undefined, { month: 'long' }) + ' ' + shown.getFullYear()));
+        head.appendChild(nextBtn);
+        cal.appendChild(head);
+
+        var grid = el('div', 'wb-cal-grid');
+        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (d) { grid.appendChild(el('span', 'wb-cal-dow', d)); });
+        var first = new Date(shown.getFullYear(), shown.getMonth(), 1);
+        for (var i = 0; i < first.getDay(); i++) grid.appendChild(el('span', ''));
+        var days = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+        for (var day = 1; day <= days; day++) {
+          var d = new Date(shown.getFullYear(), shown.getMonth(), day), dIso = D.iso(d);
+          var b = el('button', 'wb-cal-day', String(day));
+          b.type = 'button';
+          if (dIso === D.iso(t)) b.classList.add('wb-cal-today');
+          if (dIso === selected) b.classList.add('wb-cal-sel');
+          if (d < t) b.classList.add('wb-cal-past');
+          b.setAttribute('aria-label', D.longLabel(d, t));
+          b.addEventListener('click', (function (picked) {
+            return function () {
+              closePop();
+              change(row, { date_text: D.longLabel(picked, today()), date_iso: D.iso(picked) });
+              updateRow(row);
+            };
+          })(d));
+          grid.appendChild(b);
+        }
+        cal.appendChild(grid);
+      }
+      drawCal();
+      // Typing a date jumps the calendar to it and highlights it.
+      input.addEventListener('input', function () {
+        var d = D.parse(input.value, today());
+        if (d) shown = new Date(d.getFullYear(), d.getMonth(), 1);
+        drawCal();
+      });
       showPreview();
-      setTimeout(function () { input.focus(); input.select(); }, 0);
+      // With a mouse, start in the text box. On a touch screen don't: the
+      // keyboard would pop up over the quick buttons and calendar.
+      if (!window.matchMedia('(pointer: coarse)').matches) {
+        setTimeout(function () { input.focus(); input.select(); }, 0);
+      }
     });
     popFor.onClose = function () { flush(row); };
   }
@@ -629,6 +751,7 @@
       data.users.forEach(function (u) { st.userById[u.id] = u; });
       st.me = data.me;
       rows = data.jobs.map(function (j) { return newRow(j, false); });
+      ensureBlank();
       render();
       showSaving();
       savingEl.textContent = '';

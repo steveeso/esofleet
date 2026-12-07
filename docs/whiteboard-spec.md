@@ -13,7 +13,7 @@ Design rules that follow from it:
 - **History is a free by-product, never a chore.** Timestamps/who-changed-it are captured silently; nothing asks the user for extra information for the record's sake.
 - **Live, no Save/Submit/Post buttons anywhere** (see Live saving below). Get interrupted mid-sentence and the half-sentence is still posted.
 - **Edit in place.** No edit mode.
-- **Undo instead of "Are you sure?"** everywhere.
+- **Undo instead of "Are you sure?"** everywhere. Exception (Steve, 2026-12-07, from testing): marking a job Done takes a second tap on the same button ("Done" → "Done?"), because one tap was too easy to hit by accident. Still no dialog, and Undo still follows.
 - **Smart defaults** so the common case needs no input.
 - **Nothing buried in menus.** Everyday actions live on the row.
 - When in doubt, leave it out of v1.
@@ -132,8 +132,8 @@ Requested by Steve 2026-12-07: a spot in the corner listing equipment currently 
 | Change status | 2 taps (tap status → pick) |
 | Push date | 2 taps (tap date → "+3 days") |
 | Strike off one item | 1 tap |
-| Mark job done | 1 tap, with a few-seconds Undo toast |
-| Add a job | "+" → type/pick unit → type problem. No save step. (Status defaults to Needs Diagnosis, mechanic blank) |
+| Mark job done | 2 taps on the same button ("Done" → "Done?"), then a few-seconds Undo toast |
+| Add a job | Start typing in the empty row always at the top of the board, like the clear space on a real whiteboard → type/pick unit → type problem. No save step. (Status defaults to Needs Diagnosis, mechanic blank.) "+ Job" just jumps to that row |
 | Post a shop note | "+ Note" → type. No post step |
 | Tag a unit out of service | "+ Tag out" → pick unit |
 | Put a unit back in service | tap its OOS entry → "Back in service" (with Undo) |
@@ -157,7 +157,7 @@ Built as its own module inside EsoFleet (own tables, own section), not a separat
 - Done button
 
 ## Finishing a job
-- **One tap: Done**, with a brief Undo. Job leaves the board. No required summary, no prompts.
+- **Done** (two taps on the same button, see Tap budget), with a brief Undo. Job leaves the board. No required summary, no prompts.
 - Optional "what was done" box available but never required.
 - Finished jobs drop into a simple searchable list automatically. Not intended as the official service record.
 - Feeding unit service history: deferred / optional — only if it can happen with zero extra effort.
