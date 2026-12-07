@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Fleet{% endblock %} · {{ app_name }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
 </head>
 <body>
   <div class="layout">
@@ -24,6 +25,7 @@
         </div>
       </div>
       <nav id="sidebar-nav">
+        <a href="{{ url_for('whiteboard.board') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('whiteboard.') }}">Whiteboard</a>
         <a href="{{ url_for('dashboard.index') }}" class="{{ 'active' if request.endpoint == 'dashboard.index' }}">Dashboard</a>
         <a href="{{ url_for('equipment.list_equipment') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('equipment.') and request.endpoint not in ('equipment.table', 'equipment.retired') }}">Equipment</a>
         <a href="{{ url_for('catalog.parts_list') }}" class="{{ 'active' if request.endpoint == 'catalog.parts_list' }}">Parts List</a>

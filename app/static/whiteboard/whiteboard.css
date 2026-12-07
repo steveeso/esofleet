@@ -1,0 +1,173 @@
+/* The Whiteboard. Touch-first: every control is at least ~44px tall. */
+
+.wb { --wb-grid: minmax(120px, 170px) minmax(160px, 1fr) 170px 76px 112px 52px; }
+/* The row layout switches to cards by the board's own width (the sidebar
+   takes a share of the screen), not the screen's. */
+.wb-table { container-type: inline-size; }
+
+.wb-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.wb-title { margin: 0; font-size: 1.6rem; }
+.wb-filter {
+  flex: 1 1 200px; max-width: 340px; min-height: 44px; padding: 0 14px; font-size: 1rem;
+  border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-panel);
+}
+.wb-saving { font-size: 0.85rem; color: var(--color-ink-muted); min-width: 70px; }
+.wb-saving.ok { color: var(--color-green); }
+.wb-saving.bad { color: var(--color-red); font-weight: 600; }
+.wb-add {
+  margin-left: auto; min-height: 48px; padding: 0 22px; font-size: 1.1rem; font-weight: 700;
+  border: 0; border-radius: 12px; background: var(--color-primary); color: #fff; cursor: pointer;
+}
+.wb-add:hover { background: var(--color-primary-hover); }
+
+.wb-head {
+  display: grid; grid-template-columns: var(--wb-grid); gap: 8px; padding: 0 12px 6px 16px;
+  font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-ink-muted);
+}
+
+.wb-rows { display: flex; flex-direction: column; gap: 8px; }
+.wb-group {
+  background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden;
+}
+.wb-empty { padding: 40px 16px; text-align: center; color: var(--color-ink-muted); }
+
+.wb-row {
+  display: grid; grid-template-columns: var(--wb-grid); gap: 8px; align-items: start;
+  padding: 8px 12px 8px 16px; position: relative; border-left: 5px solid transparent;
+}
+.wb-row + .wb-row { border-top: 1px dashed var(--color-border); }
+/* Unit priority: an edge bar, deliberately not a traffic-light colour. */
+.wb-row.prio-critical { border-left-color: #3B2A6B; }
+.wb-row.prio-high { border-left-color: #A99BD6; }
+.wb-row.wb-overdue { background: var(--color-red-bg); }
+.wb-row.wb-overdue .wb-date-btn { color: var(--color-red); font-weight: 700; border-color: var(--color-red); }
+.wb-row.wb-active { background: #F1F6F8; }
+.wb-row.wb-unsaved::after {
+  content: "not saved yet"; position: absolute; right: 12px; bottom: 2px;
+  font-size: 0.7rem; color: var(--color-red); font-weight: 600;
+}
+.wb-row.wb-flash { animation: wb-flash 2s ease-out; }
+@keyframes wb-flash { from { background: #FFF3B0; } to { background: transparent; } }
+
+.wb-c { min-width: 0; }
+.wb-unit-in, .wb-desc {
+  width: 100%; min-height: 44px; padding: 10px; font: inherit; font-size: 1rem; color: var(--color-ink);
+  border: 1px solid transparent; border-radius: 8px; background: transparent; box-sizing: border-box;
+}
+.wb-unit-in { font-weight: 700; }
+.wb-desc { resize: none; overflow: hidden; line-height: 1.35; }
+.wb-unit-in:hover, .wb-desc:hover { border-color: var(--color-border); }
+.wb-unit-in:focus, .wb-desc:focus { outline: none; border-color: var(--color-primary); background: #fff; }
+/* Rows after the first in a unit's group: the unit is already said above. */
+.wb-row.wb-cont .wb-unit-in:not(:focus) { color: transparent; }
+.wb-row.wb-cont .wb-unit-sub { display: none; }
+
+.wb-unit-sub { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px; font-size: 0.78rem; color: var(--color-ink-muted); }
+.wb-oos {
+  display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 800;
+  background: var(--color-red); color: #fff; letter-spacing: 0.04em; margin-left: 4px;
+}
+.wb-info-only { font-style: italic; }
+
+.wb-status-btn, .wb-mech-btn, .wb-date-btn {
+  min-height: 44px; width: 100%; padding: 0 10px; font: inherit; font-size: 0.95rem; cursor: pointer;
+  border-radius: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wb-status-btn { font-weight: 600; }
+.wb-mech-btn, .wb-date-btn { border: 1px solid var(--color-border); background: #fff; color: var(--color-ink); }
+.wb-mech-btn { font-weight: 700; letter-spacing: 0.03em; }
+.wb-empty-val { color: var(--color-ink-muted) !important; font-weight: 400 !important; }
+.wb-status-btn:disabled, .wb-mech-btn:disabled, .wb-date-btn:disabled { cursor: default; opacity: 1; }
+
+.wb-done-btn {
+  min-height: 44px; width: 100%; font-size: 1.3rem; cursor: pointer; border-radius: 10px;
+  border: 1px solid var(--color-green); background: #fff; color: var(--color-green);
+}
+.wb-done-btn:hover { background: var(--color-green); color: #fff; }
+
+/* Pop-ups */
+.wb-pop {
+  position: absolute; z-index: 50; min-width: 200px; max-width: min(360px, calc(100vw - 16px));
+  max-height: 60vh; overflow: auto; padding: 6px; background: #fff;
+  border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.wb-pop[hidden] { display: none; }
+.wb-pop-item {
+  min-height: 44px; padding: 6px 12px; font: inherit; text-align: left; cursor: pointer;
+  border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--color-ink);
+}
+.wb-pop-item:hover, .wb-pop-item.wb-hl { background: #EEF4F6; }
+.wb-pop-status .wb-pop-item.wb-chip {
+  font-size: 1rem; text-align: left; color: var(--chip); font-weight: 600;
+  background: color-mix(in srgb, var(--chip) 10%, white); border-color: color-mix(in srgb, var(--chip) 25%, white);
+}
+.wb-pop-status .wb-pop-item.wb-chip:hover { background: color-mix(in srgb, var(--chip) 20%, white); }
+.wb-pop-item.wb-current { outline: 2px solid var(--chip); }
+.wb-mech-item { display: flex; align-items: center; gap: 10px; }
+.wb-initials {
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  border-radius: 50%; background: #E5E8EB; font-weight: 700; font-size: 0.85rem;
+}
+.wb-mech-item.wb-on { background: #E3F0EA; }
+.wb-mech-item.wb-on .wb-initials { background: var(--color-green); color: #fff; }
+.wb-unit-item-sub { font-size: 0.8rem; color: var(--color-ink-muted); }
+.wb-date-in {
+  min-height: 44px; padding: 0 12px; font: inherit; font-size: 1.05rem;
+  border: 1px solid var(--color-primary); border-radius: 8px;
+}
+.wb-date-preview { padding: 4px 4px 6px; font-size: 0.9rem; color: var(--color-ink-muted); font-family: var(--font-data); }
+.wb-date-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.wb-quick {
+  min-height: 44px; font: inherit; cursor: pointer; border-radius: 8px;
+  border: 1px solid var(--color-border); background: #F6F7F8;
+}
+.wb-quick:hover { background: #EAEDEF; }
+.wb-quick-clear { grid-column: 1 / -1; color: var(--color-ink-muted); }
+
+/* Toast with Undo */
+.wb-toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60;
+  display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 24px);
+  padding: 10px 10px 10px 18px; border-radius: 12px; background: #1B2430; color: #fff;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+}
+.wb-toast[hidden] { display: none; }
+.wb-toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-toast-btn {
+  min-height: 44px; padding: 0 18px; font: inherit; font-weight: 700; cursor: pointer;
+  border: 0; border-radius: 8px; background: #FFD25E; color: #1B2430;
+}
+
+/* Phone: each job becomes a card. */
+@container (max-width: 820px) {
+  .wb-head { display: none; }
+  .wb-row {
+    grid-template-columns: 1fr 64px 52px;
+    grid-template-areas:
+      "unit date date"
+      "desc desc desc"
+      "status mech done";
+    padding: 8px 10px 10px 12px;
+  }
+  .wb-c-unit { grid-area: unit; }
+  .wb-c-desc { grid-area: desc; }
+  .wb-c-status { grid-area: status; }
+  .wb-c-mech { grid-area: mech; }
+  .wb-c-date { grid-area: date; }
+  .wb-c-done { grid-area: done; }
+  .wb-row { gap: 6px; }
+  .wb-unit-in { padding-left: 4px; padding-right: 4px; }
+  .wb-unit-sub { padding: 0 4px; }
+  .wb-status-btn { padding: 0 6px; }
+  .wb-row.wb-cont .wb-c-unit { display: none; }
+  .wb-row.wb-cont { grid-template-areas: "desc date date" "status mech done"; }
+}
+
+/* Phone: a big thumb-reach "+" in the corner. */
+@media (max-width: 760px) {
+  .wb-add { position: fixed; right: 16px; bottom: 20px; z-index: 40; min-height: 60px; border-radius: 30px;
+            padding: 0 24px; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
+  .wb-rows { padding-bottom: 90px; }
+  .wb-filter { max-width: none; }
+}

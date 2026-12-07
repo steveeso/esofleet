@@ -1074,3 +1074,18 @@ a.tag:hover { text-decoration: none; background: #E0E2EC; }
 }
 .priority-badge.priority-critical { background: #3B2A6B; color: #fff; }
 .priority-badge.priority-high { background: #E4DEF5; color: #3B2A6B; }
+.unit-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.unit-tag {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  background: #EDEEF4; color: #3D4250; font-size: 0.8rem; text-decoration: none;
+}
+.unit-tag:hover { background: #DCDEE8; }
+/* Whiteboard status chip, also used on the unit page's open-job line. */
+.wb-chip {
+  display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+  color: var(--chip); background: color-mix(in srgb, var(--chip) 14%, white);
+  border: 1px solid color-mix(in srgb, var(--chip) 35%, white); white-space: nowrap;
+}
+.board-jobs { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.board-job-link { color: inherit; text-decoration: none; }
+.board-job-link:hover { text-decoration: underline; }

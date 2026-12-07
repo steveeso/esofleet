@@ -363,14 +363,89 @@ CREATE TABLE IF NOT EXISTS comments (
 CREATE INDEX IF NOT EXISTS idx_comments_item ON comments(catalog_item_id);
 CREATE INDEX IF NOT EXISTS idx_comments_equipment ON comments(equipment_id);
 
--- Other names a unit goes by, for finding it by what people actually call
--- it ("vac" for the flusher truck). The unit's main nickname is
--- equipment.common_name ("Ladder 6"); these are extra search terms only.
-CREATE TABLE IF NOT EXISTS equipment_aliases (
+-- Words a unit can be found by: a nickname on one unit ("vac" for the
+-- flusher truck) or a group shared by many ("fire", "dump"). Searching a
+-- tag finds every unit that has it. The unit's display name is
+-- equipment.common_name ("Ladder 6"); tags are search terms only.
+CREATE TABLE IF NOT EXISTS equipment_tags (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
-    alias TEXT NOT NULL,
-    UNIQUE (equipment_id, alias COLLATE NOCASE)
+    tag TEXT NOT NULL,
+    UNIQUE (equipment_id, tag COLLATE NOCASE)
 );
 
-CREATE INDEX IF NOT EXISTS idx_equipment_aliases_equipment ON equipment_aliases(equipment_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_tags_equipment ON equipment_tags(equipment_id);
+CREATE INDEX IF NOT EXISTS idx_equipment_tags_tag ON equipment_tags(tag COLLATE NOCASE);
+
+-- ---------------------------------------------------------------------------
+-- The Whiteboard (docs/whiteboard-spec.md): the shop job board. Its own
+-- tables, all prefixed wb_, so the module stays self-contained. It reads
+-- users and equipment, and writes only equipment.status (via the rollup in
+-- routers/whiteboard.py), never anything else outside wb_*.
+-- ---------------------------------------------------------------------------
+
+-- Admin-managed job statuses ("Waiting on Parts"), in workflow order.
+CREATE TABLE IF NOT EXISTS wb_statuses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color TEXT NOT NULL DEFAULT '#6B7280',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    -- New jobs start here (exactly one should be set; see whiteboard.py).
+    is_default INTEGER NOT NULL DEFAULT 0
+);
+
+-- One job on the board. equipment_id is set when the job is for a unit;
+-- unit_label holds free text for non-unit jobs ("Shop", "FLO cabinet").
+-- date_text is what was typed ("Thu"); date_iso is how it was read
+-- (2026-12-10), NULL when it couldn't be read -- that row just can't go
+-- overdue. done_at NULL = still on the board.
+CREATE TABLE IF NOT EXISTS wb_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    equipment_id INTEGER REFERENCES equipment(id) ON DELETE SET NULL,
+    unit_label TEXT,
+    description TEXT NOT NULL DEFAULT '',
+    status_id INTEGER REFERENCES wb_statuses(id) ON DELETE SET NULL,
+    date_text TEXT,
+    date_iso TEXT,
+    -- On (the default): an open job puts its unit in Repair Required.
+    -- Off: an "info only" job ("research tire chains") that doesn't.
+    affects_unit_status INTEGER NOT NULL DEFAULT 1,
+    done_at TEXT,
+    done_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_wb_jobs_open ON wb_jobs(done_at);
+CREATE INDEX IF NOT EXISTS idx_wb_jobs_equipment ON wb_jobs(equipment_id);
+
+CREATE TABLE IF NOT EXISTS wb_job_mechanics (
+    job_id INTEGER NOT NULL REFERENCES wb_jobs(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (job_id, user_id)
+);
+
+-- Silent who/when history of every change to a job. Typing is saved
+-- every second, so a burst of edits to one field by one person is folded
+-- into a single row rather than one row per pause.
+CREATE TABLE IF NOT EXISTS wb_job_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES wb_jobs(id) ON DELETE CASCADE,
+    field TEXT NOT NULL,
+    old_value TEXT,
+    new_value TEXT,
+    changed_by TEXT,
+    changed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_wb_job_history_job ON wb_job_history(job_id);
+
+-- Units whose Repair Required status was set by the board (an open job),
+-- so finishing the last job puts back only what the board itself changed.
+-- A unit someone marked Repair Required by hand is never cleared by it.
+CREATE TABLE IF NOT EXISTS wb_unit_status_raised (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id) ON DELETE CASCADE,
+    raised_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

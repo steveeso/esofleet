@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Whiteboard{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='whiteboard/whiteboard.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="wb" id="wb" data-can-edit="{{ '1' if can_edit else '0' }}">
+  <div class="wb-top">
+    <h1 class="wb-title">Whiteboard</h1>
+    <input type="search" class="wb-filter" id="wb-filter" placeholder="Find: unit, name, tag, text" aria-label="Find on the board" autocomplete="off">
+    <span class="wb-saving" id="wb-saving" aria-live="polite"></span>
+    {% if can_edit %}
+    <button type="button" class="wb-add" id="wb-add" aria-label="Add a job">+ Job</button>
+    {% endif %}
+  </div>
+
+  <div class="wb-table">
+    <div class="wb-head" aria-hidden="true">
+      <span>Unit</span><span>Job</span><span>Status</span><span>Mech</span><span>Date</span><span></span>
+    </div>
+    <div class="wb-rows" id="wb-rows">
+      <div class="wb-empty">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<div class="wb-pop" id="wb-pop" hidden></div>
+<div class="wb-toast" id="wb-toast" hidden></div>
+
+<script src="{{ url_for('static', filename='whiteboard/dates.js') }}"></script>
+<script>
+  window.WB_URLS = {
+    board: "{{ url_for('whiteboard.api_board') }}",
+    units: "{{ url_for('whiteboard.api_units') }}",
+    jobs: "{{ url_for('whiteboard.api_create_job') }}",
+    unitPage: "{{ url_for('equipment.detail', equipment_id=0) }}"
+  };
+</script>
+<script src="{{ url_for('static', filename='whiteboard/board.js') }}"></script>
+{% endblock %}

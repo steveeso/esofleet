@@ -39,9 +39,9 @@
       <div class="hint">What the shop calls it. Shown next to the unit number.</div>
     </div>
     <div class="field">
-      <label for="aliases">Also known as</label>
-      <input type="text" id="aliases" name="aliases" value="{{ item.get('aliases_text') or '' }}" placeholder="e.g. Vac Truck, vac">
-      <div class="hint">Other names to search by, separated by commas.</div>
+      <label for="tags">Tags</label>
+      <input type="text" id="tags" name="tags" value="{{ item.get('tags_text') or '' }}" placeholder="e.g. fire, vac">
+      <div class="hint">Words to find this unit by, separated by commas: a nickname (vac) or a group (fire, dump).</div>
     </div>
 
     <div class="field">

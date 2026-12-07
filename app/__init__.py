@@ -72,7 +72,7 @@ def create_app(test_config=None):
             return "1 day ago"
         return f"{delta} days ago"
 
-    from .routers import auth, backup, catalog, comments, picklist, reports, dashboard, equipment, maintenance, suppliers, users
+    from .routers import auth, backup, catalog, comments, picklist, reports, dashboard, equipment, maintenance, suppliers, users, whiteboard
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(dashboard.bp)
@@ -85,5 +85,6 @@ def create_app(test_config=None):
     app.register_blueprint(comments.bp)
     app.register_blueprint(picklist.bp)
     app.register_blueprint(reports.bp)
+    app.register_blueprint(whiteboard.bp)
 
     return app

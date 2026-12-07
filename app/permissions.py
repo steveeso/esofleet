@@ -29,6 +29,8 @@ PERMISSIONS = [
      "Change a part's quantity on hand and shelf location (Inventory Audit page)."),
     ("suppliers.edit", "Add & edit suppliers", "Suppliers",
      "Add, edit and deactivate suppliers and their contacts, and edit the supplier category list."),
+    ("whiteboard.edit", "Use the Whiteboard", "Whiteboard",
+     "Add, change and finish jobs on the shop Whiteboard. Without it the board is read-only (e.g. the shop TV)."),
 ]
 
 ALL_KEYS = [p[0] for p in PERMISSIONS]

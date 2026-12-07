@@ -90,7 +90,10 @@ def _migrate(db):
     _ensure_column(db, "equipment", "priority", "TEXT")
     _ensure_column(db, "equipment", "status_changed_at", "TEXT")
     _ensure_column(db, "equipment", "status_changed_by", "TEXT")
+    _aliases_to_tags(db)
     _seed_common_names(db)
+    _seed_whiteboard_statuses(db)
+    _grant_new_permission(db, "0008_grant_whiteboard_edit", "whiteboard.edit")
     _refresh_warehouse_location_text(db)
 
     db.commit()
@@ -230,7 +233,7 @@ def _grant_new_permission(db, name, permission):
 
 
 # Call signs / nicknames the shop already uses, from the Whiteboard spec.
-# (unit number, common name, [aliases])
+# (unit number, common name, [tags])
 SEED_COMMON_NAMES = [
     ("805", "Engine 5", []),
     ("806", "Ladder 6", []),
@@ -254,6 +257,27 @@ def find_unit_by_number(db, number):
     return rows[0] if len(rows) == 1 else None
 
 
+def _aliases_to_tags(db):
+    """Unit "aliases" became "tags" (same idea, plus groups like "fire")
+    before ever reaching production. A test database migrated in between
+    has an equipment_aliases table: copy its rows into equipment_tags, and
+    drop it only once every row is confirmed copied."""
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'equipment_aliases'"
+    ).fetchone():
+        return
+    db.execute(
+        "INSERT OR IGNORE INTO equipment_tags (equipment_id, tag) SELECT equipment_id, alias FROM equipment_aliases"
+    )
+    missing = db.execute(
+        """SELECT COUNT(*) FROM equipment_aliases a WHERE NOT EXISTS (
+               SELECT 1 FROM equipment_tags t
+               WHERE t.equipment_id = a.equipment_id AND t.tag = a.alias COLLATE NOCASE)"""
+    ).fetchone()[0]
+    if missing == 0:
+        db.execute("DROP TABLE equipment_aliases")
+
+
 def _seed_common_names(db):
     """One-time only: fill in the known Common Names. Never overwrites a
     common name someone has already typed, and a unit that isn't in the
@@ -265,18 +289,44 @@ def _seed_common_names(db):
     # import) rather than marking this done with nothing to name.
     if db.execute("SELECT 1 FROM equipment LIMIT 1").fetchone() is None:
         return
-    for number, common_name, aliases in SEED_COMMON_NAMES:
+    for number, common_name, tags in SEED_COMMON_NAMES:
         unit = find_unit_by_number(db, number)
         if unit is None:
             current_app.logger.warning("Common Name seed: no single unit %s found, skipped", number)
             continue
         if not (unit["common_name"] or "").strip():
             db.execute("UPDATE equipment SET common_name = ? WHERE id = ?", (common_name, unit["id"]))
-        for alias in aliases:
+        for tag in tags:
             db.execute(
-                "INSERT OR IGNORE INTO equipment_aliases (equipment_id, alias) VALUES (?, ?)",
-                (unit["id"], alias),
+                "INSERT OR IGNORE INTO equipment_tags (equipment_id, tag) VALUES (?, ?)",
+                (unit["id"], tag),
             )
+    _mark_migration_applied(db, name)
+
+
+# The Whiteboard's starting job statuses, in workflow order, with their
+# colours. Admin-editable afterwards; no "In Progress" on purpose (the shop
+# doesn't update the board while wrenching).
+WHITEBOARD_STATUSES = [
+    ("Needs Diagnosis", "#7C3AED"),
+    ("Waiting on Repair", "#2563EB"),
+    ("Needs Parts Ordered", "#D97706"),
+    ("Waiting on Parts", "#B45309"),
+    ("Parts Here", "#059669"),
+]
+
+
+def _seed_whiteboard_statuses(db):
+    """One-time only, so a status an admin later renames or removes doesn't
+    come back on the next startup."""
+    name = "0007_seed_whiteboard_statuses"
+    if _migration_applied(db, name):
+        return
+    for order, (status, color) in enumerate(WHITEBOARD_STATUSES):
+        db.execute(
+            "INSERT OR IGNORE INTO wb_statuses (name, color, sort_order, is_default) VALUES (?, ?, ?, ?)",
+            (status, color, order, 1 if order == 0 else 0),
+        )
     _mark_migration_applied(db, name)
 
 

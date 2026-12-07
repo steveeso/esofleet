@@ -166,7 +166,7 @@ def list_equipment():
             unit_number LIKE ? OR make LIKE ? OR model LIKE ?
             OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
             OR common_name LIKE ?
-            OR id IN (SELECT equipment_id FROM equipment_aliases WHERE alias LIKE ?)
+            OR id IN (SELECT equipment_id FROM equipment_tags WHERE tag LIKE ?)
         )"""
         like = f"%{q}%"
         params += [like] * 8
@@ -757,33 +757,33 @@ def _info_items_for(db, equipment_id):
     ).fetchall()
 
 
-def aliases_for(db, equipment_id):
+def tags_for(db, equipment_id):
     return [
-        r["alias"] for r in db.execute(
-            "SELECT alias FROM equipment_aliases WHERE equipment_id = ? ORDER BY alias COLLATE NOCASE",
+        r["tag"] for r in db.execute(
+            "SELECT tag FROM equipment_tags WHERE equipment_id = ? ORDER BY tag COLLATE NOCASE",
             (equipment_id,),
         )
     ]
 
 
-def _parse_aliases(text):
-    """"Vac Truck, vac" -> ["Vac Truck", "vac"]: comma-separated, trimmed,
+def _parse_tags(text):
+    """"vac, Fire ,, FIRE" -> ["vac", "Fire"]: comma-separated, trimmed,
     blanks and case-insensitive repeats dropped, order kept."""
     out, seen = [], set()
     for part in (text or "").split(","):
-        alias = " ".join(part.split())
-        if alias and alias.lower() not in seen:
-            seen.add(alias.lower())
-            out.append(alias)
+        tag = " ".join(part.split())
+        if tag and tag.lower() not in seen:
+            seen.add(tag.lower())
+            out.append(tag)
     return out
 
 
-def _save_aliases(db, equipment_id, aliases):
-    db.execute("DELETE FROM equipment_aliases WHERE equipment_id = ?", (equipment_id,))
-    for alias in aliases:
+def _save_tags(db, equipment_id, tags):
+    db.execute("DELETE FROM equipment_tags WHERE equipment_id = ?", (equipment_id,))
+    for tag in tags:
         db.execute(
-            "INSERT OR IGNORE INTO equipment_aliases (equipment_id, alias) VALUES (?, ?)",
-            (equipment_id, alias),
+            "INSERT OR IGNORE INTO equipment_tags (equipment_id, tag) VALUES (?, ?)",
+            (equipment_id, tag),
         )
 
 
@@ -925,7 +925,7 @@ def detail(equipment_id):
     return render_template(
         "equipment/detail.html",
         item=item,
-        aliases=aliases_for(db, equipment_id),
+        tags=tags_for(db, equipment_id),
         records=records,
         custom_fields=custom_fields,
         enabled_fields=enabled_fields,
@@ -938,7 +938,14 @@ def detail(equipment_id):
         meter_readings=list(reversed(meter_readings)),
         meter_chart=_meter_chart(meter_readings),
         comments=comments_for(db, equipment_id=equipment_id),
+        board_jobs=_board_jobs(db, equipment_id),
     )
+
+
+def _board_jobs(db, equipment_id):
+    # Imported here: the whiteboard module imports from this one.
+    from .whiteboard import open_jobs_for_unit
+    return open_jobs_for_unit(db, equipment_id)
 
 
 def _read_equipment_form(form):
@@ -954,7 +961,7 @@ def _read_equipment_form(form):
         "meter_type": form.get("meter_type") if form.get("meter_type") in METER_TYPES else "kilometers",
         "meter_reading": form.get("meter_reading") or 0,
         "common_name": " ".join(form.get("common_name", "").split()) or None,
-        "aliases_text": form.get("aliases", ""),
+        "tags_text": form.get("tags", ""),
         # Standard is stored as NULL, same as a unit that predates the field.
         "priority": form.get("priority") if form.get("priority") in ("Critical", "High") else None,
     }
@@ -983,7 +990,7 @@ def new():
                         _current_username(),
                     ),
                 )
-                _save_aliases(db, cur.lastrowid, _parse_aliases(data["aliases_text"]))
+                _save_tags(db, cur.lastrowid, _parse_tags(data["tags_text"]))
                 record_meter_reading(
                     db, cur.lastrowid, int(data["meter_reading"] or 0), date.today().isoformat()
                 )
@@ -1034,7 +1041,7 @@ def edit(equipment_id):
                     ),
                 )
                 set_unit_status(db, equipment_id, data["status"])
-                _save_aliases(db, equipment_id, _parse_aliases(data["aliases_text"]))
+                _save_tags(db, equipment_id, _parse_tags(data["tags_text"]))
                 new_reading = int(data["meter_reading"] or 0)
                 if new_reading != item["meter_reading"]:
                     record_meter_reading(db, equipment_id, new_reading, date.today().isoformat())
@@ -1053,7 +1060,7 @@ def edit(equipment_id):
         )
 
     item = dict(item)
-    item["aliases_text"] = ", ".join(aliases_for(db, equipment_id))
+    item["tags_text"] = ", ".join(tags_for(db, equipment_id))
     return render_template(
         "equipment/form.html", item=item, statuses=STATUSES, custom_fields=custom_fields,
         enabled_fields=enabled_fields, optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
