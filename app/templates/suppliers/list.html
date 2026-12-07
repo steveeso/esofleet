@@ -2,7 +2,7 @@
 {% block title %}Suppliers{% endblock %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" data-live-region="header">
   <div>
     <h1>Suppliers</h1>
     <div class="subtitle">{{ suppliers|length }} supplier{{ '' if suppliers|length == 1 else 's' }}{% if show != 'active' %} ({{ show }}){% endif %}</div>
@@ -15,7 +15,7 @@
   </div>
 </div>
 
-<form class="filter-bar" method="get">
+<form class="filter-bar" method="get" data-live-search>
   <div class="search-clear-wrap">
     <input type="text" id="supplier-search" name="q" placeholder="Search company, contact, brand, category…" value="{{ q }}">
     <button type="button" class="search-clear" data-clear-target="supplier-search" aria-label="Clear search" {{ 'hidden' if not q }}>&times;</button>
@@ -32,22 +32,27 @@
     <option value="all" {{ 'selected' if show == 'all' }}>Active &amp; inactive</option>
   </select>
   <button type="submit" class="btn">Search</button>
-  {% if q or category_id or show != 'active' %}
-  <a href="{{ url_for('suppliers.list_suppliers') }}" class="btn">Clear</a>
-  {% endif %}
+  <span data-live-region="clear">{% if q or category_id or show != 'active' %}<a href="{{ url_for('suppliers.list_suppliers') }}" class="btn">Clear</a>{% endif %}</span>
 </form>
 
+<script src="{{ url_for('static', filename='js/live-search.js') }}"></script>
 <script>
 (function() {
   var input = document.getElementById('supplier-search');
   var btn = document.querySelector('.search-clear[data-clear-target="supplier-search"]');
   if (!input || !btn) return;
   input.addEventListener('input', function() { btn.hidden = !input.value; });
-  btn.addEventListener('click', function() { input.value = ''; input.form.submit(); });
+  // Emptying the box re-runs the (now unfiltered) search like typing does.
+  btn.addEventListener('click', function() {
+    input.value = '';
+    btn.hidden = true;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  });
 })();
 </script>
 
-<div class="panel">
+<div class="panel" data-live-region="results">
   {% if suppliers %}
   <ul class="supplier-list">
     {% for s in suppliers %}

@@ -7,7 +7,7 @@
 {% endmacro %}
 
 {% block content %}
-<div class="page-header">
+<div class="page-header" data-live-region="header">
   <div>
     <h1>Equipment</h1>
     <div class="subtitle">{{ items|length }} item{{ '' if items|length == 1 else 's' }}</div>
@@ -26,7 +26,7 @@
   </div>
 </div>
 
-<form class="filter-bar" method="get">
+<form class="filter-bar" method="get" data-live-search>
   <div class="search-clear-wrap">
     <input type="text" id="equipment-search" name="q" placeholder="Search unit, make, model, serial number, registration number, assignee…" value="{{ q }}">
     <button type="button" class="search-clear" data-clear-target="equipment-search" aria-label="Clear search" {{ 'hidden' if not q }}>&times;</button>
@@ -38,11 +38,10 @@
     {% endfor %}
   </select>
   <button type="submit" class="btn">Search</button>
-  {% if q or status %}
-  <a href="{{ url_for('equipment.list_equipment') }}" class="btn">Clear</a>
-  {% endif %}
+  <span data-live-region="clear">{% if q or status %}<a href="{{ url_for('equipment.list_equipment') }}" class="btn">Clear</a>{% endif %}</span>
 </form>
 
+<script src="{{ url_for('static', filename='js/live-search.js') }}"></script>
 <script>
 (function() {
   var input = document.getElementById('equipment-search');
@@ -53,14 +52,17 @@
     btn.hidden = !input.value;
   });
 
+  // Emptying the box re-runs the (now unfiltered) search like typing does.
   btn.addEventListener('click', function() {
     input.value = '';
-    input.form.submit();
+    btn.hidden = true;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
   });
 })();
 </script>
 
-<div class="panel">
+<div class="panel" data-live-region="results">
   {% if items %}
   <div class="table-scroll">
   <table class="sticky-col-1">
@@ -126,6 +128,7 @@
   // Bound directly on each button (not delegated) so stopPropagation runs
   // before the row's own click-to-navigate handler sees the event -- a
   // document-level listener would fire too late, after the row's bubble.
+  function bindCopyButtons() {
   document.querySelectorAll('.copy-btn').forEach(function(btn) {
     btn.addEventListener('click', function(e) {
       e.stopPropagation();
@@ -153,6 +156,11 @@
       }
     });
   });
+  }
+
+  bindCopyButtons();
+  // Live search swaps in fresh rows (and fresh copy buttons) after each search.
+  document.addEventListener('live-search:updated', bindCopyButtons);
 })();
 </script>
 {% endblock %}

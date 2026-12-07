@@ -10,10 +10,11 @@
   <div class="wb-top">
     <a class="wb-back" href="{{ url_for('whiteboard.board') }}">‹ Board</a>
     <h1 class="wb-title">Finished jobs</h1>
-    <form method="get" class="wb-finished-search">
-      <input type="search" name="q" value="{{ q }}" class="wb-filter" placeholder="Find: unit, name, tag, text, vendor, notes" aria-label="Search finished jobs" autofocus>
+    <form method="get" class="wb-finished-search" data-live-search>
+      <input type="search" name="q" value="{{ q }}" class="wb-filter" placeholder="Find: unit, name, tag, text, vendor, notes" aria-label="Search finished jobs" autofocus autocomplete="off">
     </form>
   </div>
+  <div data-live-region="results">
   <p class="wb-muted wb-finished-note">Jobs leave the board here when they're marked Done{% if not q %}, newest first{% endif %}. Handy for "when did we last…?"; not the official service record.</p>
 
   {% if jobs %}
@@ -32,13 +33,20 @@
   {% else %}
   <div class="wb-empty">{% if q %}No finished jobs match "{{ q }}".{% else %}No finished jobs yet.{% endif %}</div>
   {% endif %}
+  </div>
 </div>
 <script src="{{ url_for('static', filename='whiteboard/dates.js') }}"></script>
+<script src="{{ url_for('static', filename='js/live-search.js') }}"></script>
 <script>
-  // Finished times in the friendly local form ("Mon 7:40am").
-  document.querySelectorAll('[data-stamp]').forEach(function (e) {
-    var s = WBDates.stamp(e.dataset.stamp);
-    if (s) { e.title = e.textContent; e.textContent = s; }
-  });
+  // Finished times in the friendly local form ("Mon 7:40am"). Runs again
+  // after each live search swaps in new rows.
+  function friendlyStamps() {
+    document.querySelectorAll('[data-stamp]').forEach(function (e) {
+      var s = WBDates.stamp(e.dataset.stamp);
+      if (s) { e.title = e.textContent; e.textContent = s; }
+    });
+  }
+  friendlyStamps();
+  document.addEventListener('live-search:updated', friendlyStamps);
 </script>
 {% endblock %}
