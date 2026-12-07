@@ -306,6 +306,28 @@ decision is made that a future reader would otherwise have to guess at.
   rows are hidden from non-admins' own Reports list, since the commenter
   didn't file a report. "Mark seen" is just resolve without a reply.
 
+## Search as you type
+
+- Every search box filters as you type; nobody should have to press Enter.
+  Two mechanisms, chosen by where the data is:
+  - **Client-side** (Parts List, Inventory Audit, Parts Catalog, Equipment
+    Table, the link-a-part picker): the whole list is
+    already on the page, so JS hides non-matching rows.
+  - **Server-side** (Equipment, Suppliers): the search matches
+    things that aren't on screen (tags, contacts, job notes), so filtering
+    the visible rows would give different answers than a real search.
+    `static/js/live-search.js` instead re-requests the same URL ~200 ms after
+    typing stops and swaps in the page's `data-live-region` elements (the
+    header with its count and Export link, the Clear link, the results). The
+    server's query is untouched, so typing and pressing Enter always agree.
+    To make a new server-side search live: put `data-live-search` on the
+    `<form>` (with an `<input name="q">`), mark what the results change with
+    `data-live-region`, and re-bind any JS on swapped elements from a
+    `live-search:updated` listener (see the copy buttons on the Equipment
+    list). The Search button is hidden when JS runs and stays for no-JS use.
+- The status/category dropdowns beside those boxes still reload the page
+  (keeping the search text) rather than going through live-search.
+
 ## Wanted (not built yet)
 
 - **Parts List search should cover every alternate part number, not just
@@ -328,6 +350,7 @@ decision is made that a future reader would otherwise have to guess at.
   scope for now — would require setting up outbound email, which hasn't
   been wanted yet. Don't build this without it being explicitly asked for.
 - No CSV import, no email/SMS alerts.
+- To do: add "Retired Units" as a selection option on the dashboard.
 - The warehouse location picker (item form) only ever edits the default
   room — there's no room selector in the UI yet; that's needed once
   `gm_up` gets aisles (until then only `gm_down` has a layout). A location in some other room would
