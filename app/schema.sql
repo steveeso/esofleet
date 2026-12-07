@@ -418,6 +418,11 @@ CREATE TABLE IF NOT EXISTS wb_jobs (
     updated_by TEXT
 );
 
+-- Detail-page fields (stage 3) are added to wb_jobs by db.py's
+-- _ensure_column so databases created before them get them too:
+-- struck (JSON list of checklist lines struck off), reported_by,
+-- reported_contact, vendor, resolution ("what was done").
+
 CREATE INDEX IF NOT EXISTS idx_wb_jobs_open ON wb_jobs(done_at);
 CREATE INDEX IF NOT EXISTS idx_wb_jobs_equipment ON wb_jobs(equipment_id);
 
@@ -449,3 +454,19 @@ CREATE TABLE IF NOT EXISTS wb_unit_status_raised (
     equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id) ON DELETE CASCADE,
     raised_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- The running notes log on a job ("called Ford, waiting on Franz"). Saved
+-- live like everything else; created_at is when the note was started.
+-- Deleting only hides it (deleted_at), so Undo can bring it back.
+CREATE TABLE IF NOT EXISTS wb_job_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES wb_jobs(id) ON DELETE CASCADE,
+    body TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_by TEXT,
+    deleted_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_wb_job_notes_job ON wb_job_notes(job_id);

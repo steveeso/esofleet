@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Job{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='whiteboard/whiteboard.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="wb wb-single" id="wb" data-can-edit="{{ '1' if can_edit else '0' }}" data-job-id="{{ job_id }}">
+  <div class="wb-top">
+    <a class="wb-back" href="{{ url_for('whiteboard.board') }}#job-{{ job_id }}">‹ Board</a>
+    <div class="wb-job-heading">
+      <h1 class="wb-title" id="wb-job-title">Job</h1>
+      <div class="wb-job-sub" id="wb-job-sub"></div>
+    </div>
+    <span class="wb-saving" id="wb-saving" aria-live="polite"></span>
+  </div>
+
+  <div class="wb-done-banner" id="wb-done-banner" hidden></div>
+
+  <div class="wb-table">
+    <div class="wb-rows" id="wb-rows"><div class="wb-empty">Loading…</div></div>
+  </div>
+
+  <section class="wb-panel" aria-labelledby="wb-notes-title">
+    <h2 class="wb-panel-title" id="wb-notes-title">Notes</h2>
+    <div class="wb-notes" id="wb-notes"></div>
+  </section>
+
+  <section class="wb-panel" aria-labelledby="wb-details-title">
+    <h2 class="wb-panel-title" id="wb-details-title">Details</h2>
+    <div class="wb-fields">
+      <label class="wb-field">
+        <span>Reported by</span>
+        <input type="text" id="wb-reported-by" list="wb-reported-list" autocomplete="off" placeholder="Who reported it">
+      </label>
+      <label class="wb-field">
+        <span>Their contact</span>
+        <input type="text" id="wb-reported-contact" autocomplete="off" placeholder="Phone, ext, crew">
+      </label>
+      <label class="wb-field">
+        <span>Vendor</span>
+        <input type="text" id="wb-vendor" list="wb-vendor-list" autocomplete="off" placeholder="Outside shop, e.g. Kal Tire">
+      </label>
+    </div>
+    <label class="wb-switch">
+      <input type="checkbox" id="wb-affects">
+      <span><strong>Puts the unit in Repair Required</strong><br>
+      <small>Turn off for info-only jobs (e.g. "research tire chains") that shouldn't change the unit's status.</small></span>
+    </label>
+    <datalist id="wb-reported-list"></datalist>
+    <datalist id="wb-vendor-list"></datalist>
+  </section>
+
+  <section class="wb-panel" aria-labelledby="wb-resolution-title">
+    <h2 class="wb-panel-title" id="wb-resolution-title">What was done <small>optional</small></h2>
+    <textarea class="wb-textarea" id="wb-resolution" rows="2" placeholder="Never required. Handy if someone asks later."></textarea>
+  </section>
+
+  <details class="wb-panel wb-history-panel">
+    <summary class="wb-panel-title">History</summary>
+    <ul class="wb-history" id="wb-history"></ul>
+  </details>
+</div>
+
+<div class="wb-pop" id="wb-pop" hidden></div>
+<div class="wb-toast" id="wb-toast" hidden></div>
+
+<script src="{{ url_for('static', filename='whiteboard/dates.js') }}"></script>
+<script>
+  window.WB_URLS = {
+    board: "{{ url_for('whiteboard.api_board') }}",
+    units: "{{ url_for('whiteboard.api_units') }}",
+    jobs: "{{ url_for('whiteboard.api_create_job') }}",
+    jobPage: "{{ url_for('whiteboard.job_page', job_id=0) }}",
+    unitPage: "{{ url_for('equipment.detail', equipment_id=0) }}",
+    notes: "{{ url_for('whiteboard.api_create_job') }}",
+    note: "{{ url_for('whiteboard.api_update_note', note_id=0) }}",
+    suggest: "{{ url_for('whiteboard.api_suggest', field='FIELD') }}"
+  };
+</script>
+<script src="{{ url_for('static', filename='whiteboard/board.js') }}"></script>
+<script src="{{ url_for('static', filename='whiteboard/detail.js') }}"></script>
+{% endblock %}

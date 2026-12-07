@@ -139,6 +139,23 @@
     return d ? '→ ' + longLabel(d, today) + ' · ' + iso(d) : "Can't read that as a date. It'll be kept as typed, but can't show as late.";
   }
 
-  root.WBDates = { parse: parse, iso: iso, fromIso: fromIso, friendly: friendly, preview: preview,
+  /* A server timestamp ("2026-12-07 15:40:00", UTC) the friendly way, in
+     local time: "7:40am", "Yesterday 7:40am", "Mon 7:40am", "Dec 14 7:40am",
+     "Dec 14, 2025". */
+  function stamp(utc, now) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(utc || '');
+    if (!m) return '';
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    now = now || new Date();
+    var h = d.getHours(), time = (h % 12 || 12) + ':' + pad(d.getMinutes()) + (h < 12 ? 'am' : 'pm');
+    var ago = daysBetween(d, now);
+    if (ago === 0) return time;
+    if (ago === 1) return 'Yesterday ' + time;
+    if (ago > 1 && ago <= 6) return DAY_NAMES[d.getDay()] + ' ' + time;
+    if (d.getFullYear() === now.getFullYear()) return MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() + ' ' + time;
+    return MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+  }
+
+  root.WBDates = { stamp: stamp, parse: parse, iso: iso, fromIso: fromIso, friendly: friendly, preview: preview,
                    longLabel: longLabel, addDays: addDays, startOfDay: startOfDay, daysBetween: daysBetween };
 })(typeof window !== 'undefined' ? window : this);

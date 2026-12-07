@@ -25,6 +25,9 @@
   var filterEl = document.getElementById('wb-filter');
   var addBtn = document.getElementById('wb-add');
   var canEdit = root.dataset.canEdit === '1';
+  // The job detail page reuses this script for its one job's row.
+  var jobMode = root.dataset.jobId ? parseInt(root.dataset.jobId, 10) : null;
+  var hooks = {};   // set by detail.js: onLoad(data, row), onDone(row)
   // Positioned against the page itself, whatever the layout around it.
   document.body.appendChild(popEl);
 
@@ -47,6 +50,11 @@
   function today() { return D.startOfDay(new Date()); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function firstLine(s) { return String(s || '').split('\n')[0]; }
+  function lineKey(s) { return String(s).trim().replace(/\s+/g, ' ').toLowerCase(); }
+  function descLines(job) {
+    return String(job.description || '').split('\n').filter(function (l) { return l.trim(); });
+  }
+  function jobUrl(id) { return URLS.jobPage.replace(/0$/, id); }
 
   function unitDisplay(job) {
     if (job.unit) return job.unit.number + (job.unit.common_name ? ' · ' + job.unit.common_name : '');
@@ -161,6 +169,7 @@
     if (row.pending.hasOwnProperty('unit_text')) { job.unit = row.job.unit; job.unit_label = row.job.unit_label; }
     row.job = job;
     updateRow(row);
+    if (hooks.onChange) hooks.onChange(row);
   }
 
   function flushAll() { rows.forEach(function (r) { flush(r); }); }
@@ -188,10 +197,19 @@
     var unitSub = el('div', 'wb-unit-sub');
     cUnit.appendChild(unitIn); cUnit.appendChild(unitSub);
 
+    // The description shows as text (each line a checklist item you can
+    // strike off once there are two or more) and turns into a text box
+    // when tapped.
     var cDesc = el('div', 'wb-c wb-c-desc');
+    var descView = el('div', 'wb-desc-view');
     var desc = el('textarea', 'wb-desc');
     desc.rows = 1; desc.placeholder = "What's wrong?"; desc.setAttribute('aria-label', 'Job description');
-    cDesc.appendChild(desc);
+    var foot = el('div', 'wb-foot');
+    var openA = el('a', 'wb-open');
+    var progress = el('span', 'wb-progress');
+    var latest = el('span', 'wb-latest');
+    foot.appendChild(openA); foot.appendChild(progress); foot.appendChild(latest);
+    cDesc.appendChild(descView); cDesc.appendChild(desc); cDesc.appendChild(foot);
 
     var statusBtn = el('button', 'wb-chip wb-status-btn'); statusBtn.type = 'button';
     var mechBtn = el('button', 'wb-mech-btn'); mechBtn.type = 'button';
@@ -206,8 +224,17 @@
     });
 
     row.el = r;
-    row.ui = { unitIn: unitIn, unitSub: unitSub, desc: desc, statusBtn: statusBtn, mechBtn: mechBtn,
+    row.ui = { unitIn: unitIn, unitSub: unitSub, desc: desc, descView: descView, foot: foot, openA: openA,
+               progress: progress, latest: latest, statusBtn: statusBtn, mechBtn: mechBtn,
                dateBtn: dateBtn, doneBtn: doneBtn };
+
+    descView.addEventListener('click', function (e) {
+      var tick = e.target.closest('.wb-tick');
+      if (tick) { toggleStrike(row, tick.dataset.line); return; }
+      if (e.target.closest('.wb-more')) { row.expanded = !row.expanded; drawDesc(row); return; }
+      if (canEdit) editDesc(row);
+    });
+    desc.addEventListener('focus', function () { row.editing = true; showDescMode(row); });
 
     if (!canEdit) {
       unitIn.readOnly = true; desc.readOnly = true;
@@ -235,9 +262,14 @@
     // Description: saves as you type.
     desc.addEventListener('input', function () {
       autosize(desc);
+      row.job.description = desc.value;
       change(row, { description: desc.value }, TYPE_DELAY);
     });
-    desc.addEventListener('blur', function () { flush(row); });
+    desc.addEventListener('blur', function () {
+      row.editing = false;
+      flush(row);
+      drawDesc(row);
+    });
 
     statusBtn.addEventListener('click', function () { openStatus(row); });
     mechBtn.addEventListener('click', function () { openMechanics(row); });
@@ -290,6 +322,74 @@
     row.ui.doneBtn.textContent = 'Done';
   }
 
+  function editDesc(row) {
+    row.editing = true;
+    showDescMode(row);
+    var t = row.ui.desc;
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+    autosize(t);
+  }
+
+  /* Text box while editing (or while empty, so there's somewhere to type);
+     the readable checklist view otherwise. */
+  function showDescMode(row) {
+    var editing = row.editing || !String(row.job.description || '').trim();
+    row.ui.desc.hidden = !editing;
+    row.ui.descView.hidden = editing;
+    if (editing) autosize(row.ui.desc);
+  }
+
+  function toggleStrike(row, key) {
+    if (!canEdit) return;
+    var struck = (row.job.struck || []).slice(), i = struck.indexOf(key);
+    if (i >= 0) struck.splice(i, 1); else struck.push(key);
+    change(row, { struck: struck });
+    drawDesc(row);
+  }
+
+  var CLAMP_LINES = 2;
+  function drawDesc(row) {
+    var job = row.job, view = row.ui.descView, lines = descLines(job);
+    var struck = job.struck || [];
+    view.textContent = '';
+    if (lines.length === 1) {
+      view.appendChild(el('div', 'wb-desc-one', lines[0]));
+    } else if (lines.length > 1) {
+      var clamp = !jobMode && !row.expanded && lines.length > CLAMP_LINES + 1;
+      lines.forEach(function (line, i) {
+        if (clamp && i >= CLAMP_LINES) return;
+        var key = lineKey(line), done = struck.indexOf(key) >= 0;
+        var item = el('div', 'wb-item' + (done ? ' wb-struck' : ''));
+        var tick = el('button', 'wb-tick', done ? '✓' : '');
+        tick.type = 'button';
+        tick.dataset.line = key;
+        tick.disabled = !canEdit;
+        tick.setAttribute('aria-label', (done ? 'Un-strike: ' : 'Strike off: ') + line);
+        item.appendChild(tick);
+        item.appendChild(el('span', 'wb-item-text', line));
+        view.appendChild(item);
+      });
+      if (clamp) view.appendChild(el('button', 'wb-more', '+' + (lines.length - CLAMP_LINES) + ' more'));
+      else if (row.expanded && !jobMode) view.appendChild(el('button', 'wb-more', 'Show less'));
+    }
+    var doneCount = lines.filter(function (l) { return struck.indexOf(lineKey(l)) >= 0; }).length;
+    row.ui.progress.textContent = lines.length > 1 ? doneCount + ' of ' + lines.length + ' done' : '';
+    row.el.querySelectorAll('.wb-more').forEach(function (b) { b.type = 'button'; });
+    showDescMode(row);
+  }
+
+  function drawFoot(row) {
+    var job = row.job, ui = row.ui;
+    ui.openA.hidden = !row.id || jobMode;
+    if (row.id) ui.openA.href = jobUrl(row.id);
+    ui.openA.textContent = job.note_count ? job.note_count + (job.note_count === 1 ? ' note ›' : ' notes ›') : 'Details ›';
+    ui.openA.title = job.note_count ? job.note_count + ' note' + (job.note_count === 1 ? '' : 's') + ' · open job' : 'Open job: notes, checklist, who reported it';
+    var n = job.latest_note;
+    ui.latest.textContent = n && !jobMode ? n.created_by + ' · ' + D.stamp(n.created_at) + ': ' + firstLine(n.body) : '';
+    ui.foot.hidden = row.blank || (ui.openA.hidden && !ui.progress.textContent && !ui.latest.textContent);
+  }
+
   function autosize(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
 
   function updateRow(row) {
@@ -299,6 +399,8 @@
       ui.desc.value = job.description || '';
       autosize(ui.desc);
     }
+    if (active !== ui.desc) drawDesc(row);
+    drawFoot(row);
 
     ui.unitSub.textContent = '';
     if (job.unit) {
@@ -367,6 +469,10 @@
 
   /* Re-draw the order. Row elements are kept and moved, never rebuilt. */
   function render() {
+    if (jobMode) {
+      if (rows[0] && rows[0].el.parentNode !== rowsEl) { rowsEl.textContent = ''; rowsEl.appendChild(rows[0].el); }
+      return;
+    }
     var q = filterEl.value.trim().toLowerCase().replace(/^0+(?=\d)/, '');
     var locals = rows.filter(function (r) { return r.local; });
     var rest = rows.filter(function (r) { return !r.local; }).sort(function (a, b) {
@@ -411,7 +517,7 @@
     if (!rows.some(function (r) { return !r.blank; })) render();
   }
 
-  filterEl.addEventListener('input', render);
+  if (filterEl) filterEl.addEventListener('input', render);
 
   // ---------- add / done / undo ------------------------------------------------
 
@@ -424,7 +530,7 @@
   /* Make sure the empty row is at the top. Inserted without re-drawing the
      rest, so it never steals focus from whoever is typing below. */
   function ensureBlank() {
-    if (!canEdit || rows.some(function (r) { return r.blank; })) return;
+    if (!canEdit || jobMode || rows.some(function (r) { return r.blank; })) return;
     var row = newRow(blankJob(), true);
     row.blank = true;
     row.el.classList.add('wb-blank');
@@ -448,6 +554,14 @@
   function markDone(row) {
     closePop();
     if (!hasContent(row)) return;
+    if (jobMode) {
+      flush(row);
+      enqueue(row, function () {
+        return withRetry(row, function () { return api('POST', URLS.jobs + '/' + row.id + '/done'); })
+          .then(function (data) { applyServer(row, data.job); if (hooks.onDone) hooks.onDone(row); });
+      });
+      return;
+    }
     if (row.blank) settle(row);
     removeRow(row);
     ensureBlank();
@@ -710,7 +824,7 @@
 
   function unitKeys(row, e) {
     if (!popFor || popFor.kind !== 'unit' || popFor.row !== row) {
-      if (e.key === 'Enter') { e.preventDefault(); row.ui.desc.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); editDesc(row); }
       return;
     }
     var items = Array.prototype.slice.call(popEl.querySelectorAll('.wb-unit-item'));
@@ -736,13 +850,14 @@
     Object.assign(row.pending, { equipment_id: u.id });
     flush(row);
     updateRow(row);
-    row.ui.desc.focus();   // next thing to do: say what's wrong
+    editDesc(row);   // next thing to do: say what's wrong
   }
 
   // ---------- load ---------------------------------------------------------------
 
   function load() {
-    api('GET', URLS.board).then(function (data) {
+    api('GET', jobMode ? URLS.jobs + '/' + jobMode : URLS.board).then(function (data) {
+      if (jobMode) data.jobs = [data.job];
       st.statuses = data.statuses;
       st.statusById = {};
       data.statuses.forEach(function (s) { st.statusById[s.id] = s; });
@@ -758,14 +873,25 @@
       var m = /^#job-(\d+)$/.exec(location.hash);
       var target = m && document.getElementById('job-' + m[1]);
       if (target) { target.scrollIntoView({ block: 'center' }); target.classList.add('wb-flash'); }
-    }).catch(function () {
+      if (hooks.onLoad) hooks.onLoad(data, rows[0]);
+    }).catch(function (err) {
+      console.error(err);
       rowsEl.textContent = '';
       rowsEl.appendChild(el('div', 'wb-empty', "Couldn't load the board. Check the connection and reload."));
     });
   }
 
+  // What the job detail page (detail.js) builds on.
+  window.WB = {
+    api: api, el: el, st: st, hooks: hooks, URLS: URLS, canEdit: canEdit, TYPE_DELAY: TYPE_DELAY,
+    change: change, flush: flush, enqueue: enqueue, withRetry: withRetry, showToast: showToast,
+    applyServer: applyServer, updateRow: updateRow, showSaving: showSaving,
+    load: load
+  };
+
   // Dates like "Tomorrow" and "2 days late" depend on today: refresh them.
   setInterval(function () { rows.forEach(updateRow); }, 60000);
 
-  load();
+  // detail.js sets its hooks first, then calls WB.load().
+  if (!jobMode) load();
 })();

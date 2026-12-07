@@ -226,3 +226,115 @@ def test_mechanic_role_is_added_to_older_databases(tmp_path):
         _migrate(db)
         perms = [r[0] for r in db.execute("SELECT permission FROM role_permissions WHERE role = 'mechanic'")]
         assert perms == ["whiteboard.edit"]
+
+
+# --- stage 3: job detail page ------------------------------------------------
+
+def test_checklist_strike_follows_line_text(client, units):
+    login(client, "editor")
+    job = _create(client, description="Cab light out\nDriver mirror loose\nWiper blades")
+    out = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"struck": ["cab light out", "nonsense", "CAB  LIGHT OUT"]}).get_json()["job"]
+    assert out["struck"] == ["cab light out"], "only real lines, normalised, no repeats"
+    # Lines added and moved around: still struck.
+    out = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"description": "Wiper blades\nCab light out\nHorn"}).get_json()["job"]
+    assert out["struck"] == ["cab light out"]
+    # The struck line deleted: it drops out.
+    out = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"description": "Wiper blades\nHorn"}).get_json()["job"]
+    assert out["struck"] == []
+
+
+def test_detail_fields_save_and_clear(client, units):
+    login(client, "editor")
+    job = _create(client, description="x")
+    out = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={
+        "reported_by": "  Dave   (roads) ", "reported_contact": "ext 4410", "vendor": "Kal Tire",
+        "resolution": "Replaced both\nfront pads",
+    }).get_json()["job"]
+    assert out["reported_by"] == "Dave (roads)" and out["reported_contact"] == "ext 4410"
+    assert out["vendor"] == "Kal Tire" and out["resolution"] == "Replaced both\nfront pads"
+    out = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"vendor": "   ", "resolution": ""}).get_json()["job"]
+    assert out["vendor"] is None and out["resolution"] is None
+
+
+def test_notes_log(client, app, units):
+    login(client, "editor")
+    job = _create(client, equipment_id=units["806"], description="front brakes are shot, needs everything")
+    note = client.post(f"/whiteboard/api/jobs/{job['id']}/notes", json={"body": "Called Ford for parts"}).get_json()["note"]
+    assert note["created_by"] == "editor"
+    client.patch(f"/whiteboard/api/notes/{note['id']}", json={"body": "Called Ford for parts, waiting on Franz"})
+    second = client.post(f"/whiteboard/api/jobs/{job['id']}/notes", json={"body": "Franz: pads Thursday"}).get_json()["note"]
+
+    board = client.get("/whiteboard/api/board").get_json()["jobs"][0]
+    assert board["note_count"] == 2
+    assert board["latest_note"]["body"] == "Franz: pads Thursday"
+
+    detail = client.get(f"/whiteboard/api/jobs/{job['id']}").get_json()
+    assert [n["body"] for n in detail["notes"]] == ["Called Ford for parts, waiting on Franz", "Franz: pads Thursday"]
+
+    # Remove, then Undo.
+    client.delete(f"/whiteboard/api/notes/{second['id']}")
+    board = client.get("/whiteboard/api/board").get_json()["jobs"][0]
+    assert board["note_count"] == 1 and board["latest_note"]["body"].startswith("Called Ford")
+    client.post(f"/whiteboard/api/notes/{second['id']}/restore")
+    assert client.get("/whiteboard/api/board").get_json()["jobs"][0]["note_count"] == 2
+
+
+def test_viewer_cannot_add_notes(client, units):
+    login(client, "editor")
+    job = _create(client, description="x")
+    client.get("/auth/logout")
+    login(client, "viewer")
+    assert client.post(f"/whiteboard/api/jobs/{job['id']}/notes", json={"body": "hi"}).status_code == 403
+    assert client.get(f"/whiteboard/job/{job['id']}").status_code == 200
+
+
+def test_suggestions_include_past_names_and_suppliers(client, app, units):
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO suppliers (name) VALUES ('Bytown Diesel')")
+        db.commit()
+    login(client, "editor")
+    for vendor in ("Kal Tire", "Kal Tire", "Ford"):
+        job = _create(client, description="x")
+        client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"vendor": vendor, "reported_by": "Dave"})
+    vendors = client.get("/whiteboard/api/suggest/vendor").get_json()["values"]
+    assert vendors[:2] == ["Kal Tire", "Ford"] and "Bytown Diesel" in vendors
+    assert client.get("/whiteboard/api/suggest/reported_by").get_json()["values"] == ["Dave"]
+    assert client.get("/whiteboard/api/suggest/password_hash").status_code == 404
+
+
+def test_finished_list_and_search(client, units):
+    login(client, "editor")
+    a = _create(client, equipment_id=units["806"], description="Front brakes")
+    client.patch(f"/whiteboard/api/jobs/{a['id']}", json={"vendor": "Kal Tire"})
+    client.post(f"/whiteboard/api/jobs/{a['id']}/notes", json={"body": "waiting on Franz"})
+    b = _create(client, unit_text="Shop", description="Order 15W-40")
+    _create(client, description="still open")
+    for job in (a, b):
+        client.post(f"/whiteboard/api/jobs/{job['id']}/done")
+
+    def finished(q=""):
+        return client.get("/whiteboard/finished", query_string={"q": q}).get_data(as_text=True)
+    page = finished()
+    assert "Front brakes" in page and "Order 15W-40" in page and "still open" not in page
+    for q, hit in (("franz", "Front brakes"), ("kal", "Front brakes"), ("fire", "Front brakes"),
+                   ("ladder", "Front brakes"), ("15w", "Order 15W-40"), ("shop", "Order 15W-40")):
+        page = finished(q)
+        assert hit in page, q
+    assert "Order 15W-40" not in finished("franz")
+
+
+def test_job_page_loads(client, units):
+    login(client, "editor")
+    job = _create(client, description="x")
+    assert client.get(f"/whiteboard/job/{job['id']}").status_code == 200
+    assert client.get("/whiteboard/job/99999").status_code == 404
+
+
+def test_done_then_undo_both_show_in_history(client, app, units):
+    login(client, "editor")
+    job = _create(client, description="x")
+    client.post(f"/whiteboard/api/jobs/{job['id']}/done")
+    client.post(f"/whiteboard/api/jobs/{job['id']}/undone")
+    history = client.get(f"/whiteboard/api/jobs/{job['id']}").get_json()["history"]
+    assert [(h["old_value"], h["new_value"]) for h in history if h["field"] == "done"] == [("done", None), (None, "done")]

@@ -16,6 +16,7 @@ so it can be refreshed in place without disturbing whoever is typing.
 Saving is live: every field is sent as it's typed (no Save button), and
 history is recorded silently in wb_job_history.
 """
+import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
@@ -33,6 +34,8 @@ MAX_LABEL = 80
 # Repeated saves of one field by one person within this window are folded
 # into one history row (typing autosaves every second).
 HISTORY_FOLD_SECONDS = 120
+# Only typed text is folded; taps (Done, status, ...) each get their own row.
+FOLDED_FIELDS = {"description", "resolution", "reported_by", "reported_contact", "vendor", "date"}
 
 IN_SERVICE = "active"
 REPAIR_REQUIRED = "repair_required"
@@ -98,14 +101,19 @@ def _unit_json(row):
     }
 
 
-def _jobs(db, where="j.done_at IS NULL", params=()):
+def _jobs(db, where="j.done_at IS NULL", params=(), order="j.id", limit=None):
     rows = db.execute(
         f"""SELECT j.*, e.unit_number, e.common_name, e.year, e.make, e.model,
                    e.status AS unit_status, e.priority AS unit_priority,
-                   (SELECT group_concat(tag, '|') FROM equipment_tags t WHERE t.equipment_id = j.equipment_id) AS unit_tags
+                   (SELECT group_concat(tag, '|') FROM equipment_tags t WHERE t.equipment_id = j.equipment_id) AS unit_tags,
+                   (SELECT COUNT(*) FROM wb_job_notes n
+                     WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.body != '') AS note_count,
+                   (SELECT n.id FROM wb_job_notes n
+                     WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.body != ''
+                     ORDER BY n.created_at DESC, n.id DESC LIMIT 1) AS latest_note_id
             FROM wb_jobs j LEFT JOIN equipment e ON e.id = j.equipment_id
             WHERE {where}
-            ORDER BY j.id""",
+            ORDER BY {order}{f" LIMIT {int(limit)}" if limit else ""}""",
         params,
     ).fetchall()
     mechanics = {}
@@ -116,6 +124,14 @@ def _jobs(db, where="j.done_at IS NULL", params=()):
             f"SELECT job_id, user_id FROM wb_job_mechanics WHERE job_id IN ({marks}) ORDER BY rowid", ids
         ):
             mechanics.setdefault(m["job_id"], []).append(m["user_id"])
+    latest = {}
+    note_ids = [r["latest_note_id"] for r in rows if r["latest_note_id"]]
+    if note_ids:
+        marks = ",".join("?" * len(note_ids))
+        for n in db.execute(
+            f"SELECT id, body, created_by, created_at FROM wb_job_notes WHERE id IN ({marks})", note_ids
+        ):
+            latest[n["id"]] = {"body": n["body"], "created_by": n["created_by"], "created_at": n["created_at"]}
     out = []
     for r in rows:
         unit = None
@@ -139,11 +155,47 @@ def _jobs(db, where="j.done_at IS NULL", params=()):
             "date_iso": r["date_iso"],
             "mechanic_ids": mechanics.get(r["id"], []),
             "affects_unit_status": bool(r["affects_unit_status"]),
+            "struck": _struck_list(r["struck"]),
+            "reported_by": r["reported_by"],
+            "reported_contact": r["reported_contact"],
+            "vendor": r["vendor"],
+            "resolution": r["resolution"],
+            "note_count": r["note_count"],
+            "latest_note": latest.get(r["latest_note_id"]),
             "done_at": r["done_at"],
+            "done_by": r["done_by"],
             "created_at": r["created_at"],
+            "created_by": r["created_by"],
             "updated_at": r["updated_at"],
             "updated_by": r["updated_by"],
         })
+    return out
+
+
+# --- checklist ---------------------------------------------------------------
+# Each line of a job's description is a checklist item. Struck lines are
+# remembered by their text (trimmed, case-insensitive), so they stay struck
+# when lines are added or moved around, and drop out when a line is deleted.
+
+def _line_key(line):
+    return " ".join(line.split()).lower()
+
+
+def _struck_list(raw):
+    try:
+        value = json.loads(raw) if raw else []
+    except ValueError:
+        return []
+    return [v for v in value if isinstance(v, str)]
+
+
+def _clean_struck(struck, description):
+    lines = {_line_key(line) for line in (description or "").splitlines() if line.strip()}
+    out = []
+    for item in struck or []:
+        key = _line_key(str(item))
+        if key in lines and key not in out:
+            out.append(key)
     return out
 
 
@@ -165,7 +217,7 @@ def _record(db, job_id, field, old, new):
            WHERE job_id = ? ORDER BY id DESC LIMIT 1""",
         (job_id,),
     ).fetchone()
-    if last and last["field"] == field and last["changed_by"] == who:
+    if field in FOLDED_FIELDS and last and last["field"] == field and last["changed_by"] == who:
         now = datetime.now(timezone.utc).replace(tzinfo=None)  # SQLite's datetime('now') is UTC
         age = now - datetime.fromisoformat(last["changed_at"])
         if age <= timedelta(seconds=HISTORY_FOLD_SECONDS):
@@ -330,8 +382,28 @@ def _apply(db, job, data):
             _record(db, job_id, "unit", old_display, new_display)
             touched.update(x for x in (old_eid, equipment_id) if x)
 
+    description = job["description"]
     if "description" in data:
-        change("description", "description", job["description"], str(data["description"] or "")[:MAX_TEXT])
+        description = str(data["description"] or "")[:MAX_TEXT]
+        change("description", "description", job["description"], description)
+
+    if "struck" in data or "description" in data:
+        wanted = data["struck"] if "struck" in data and isinstance(data["struck"], list) else job["struck"]
+        struck = _clean_struck(wanted, description)
+        if struck != job["struck"]:
+            sets.append("struck = ?")
+            params.append(json.dumps(struck) if struck else None)
+            if "struck" in data:
+                _record(db, job_id, "checklist", ", ".join(job["struck"]), ", ".join(struck))
+
+    for field, limit in (("reported_by", MAX_LABEL), ("reported_contact", MAX_LABEL),
+                         ("vendor", MAX_LABEL), ("resolution", MAX_TEXT)):
+        if field in data:
+            value = str(data[field] or "")[:limit]
+            value = (value if field == "resolution" else " ".join(value.split())) or None
+            if value is not None and not value.strip():
+                value = None
+            change(field, field, job[field], value)
 
     if "status_id" in data:
         new = data["status_id"]
@@ -473,3 +545,171 @@ def open_jobs_for_unit(db, equipment_id):
         j["status_name"] = s["name"] if s else None
         j["status_color"] = s["color"] if s else None
     return jobs
+
+
+# --- job detail page ---------------------------------------------------------
+
+def _notes(db, job_id):
+    return [
+        dict(n) for n in db.execute(
+            """SELECT id, body, created_at, created_by, updated_at, updated_by
+               FROM wb_job_notes WHERE job_id = ? AND deleted_at IS NULL
+               ORDER BY created_at, id""",
+            (job_id,),
+        )
+    ]
+
+
+def _history(db, job_id, limit=60):
+    return [
+        dict(h) for h in db.execute(
+            """SELECT field, old_value, new_value, changed_by, changed_at
+               FROM wb_job_history WHERE job_id = ? ORDER BY id DESC LIMIT ?""",
+            (job_id, limit),
+        )
+    ]
+
+
+@bp.route("/job/<int:job_id>")
+@login_required
+def job_page(job_id):
+    db = get_db()
+    _job_or_404(db, job_id)
+    return render_template("whiteboard/job.html", job_id=job_id, can_edit=EDIT in g.perms)
+
+
+@bp.route("/api/jobs/<int:job_id>")
+@login_required
+def api_job(job_id):
+    db = get_db()
+    return {
+        "job": _job_or_404(db, job_id),
+        "notes": _notes(db, job_id),
+        "history": _history(db, job_id),
+        "statuses": [dict(s) for s in statuses(db)],
+        "users": _users(db),
+        "me": g.user["id"],
+        "can_edit": EDIT in g.perms,
+    }
+
+
+@bp.route("/api/suggest/<field>")
+@login_required
+def api_suggest(field):
+    """Type-ahead for Reported by / Vendor: names used before, most used
+    first. Vendor also offers EsoFleet's supplier list."""
+    if field not in ("reported_by", "vendor"):
+        abort(404)
+    db = get_db()
+    values = [
+        r[0] for r in db.execute(
+            f"""SELECT {field} FROM wb_jobs WHERE {field} IS NOT NULL AND {field} != ''
+                GROUP BY {field} COLLATE NOCASE ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 200"""
+        )
+    ]
+    if field == "vendor":
+        seen = {v.lower() for v in values}
+        for r in db.execute("SELECT name FROM suppliers ORDER BY name COLLATE NOCASE"):
+            if r["name"] and r["name"].lower() not in seen:
+                seen.add(r["name"].lower())
+                values.append(r["name"])
+    return {"values": values}
+
+
+def _note_or_404(db, note_id):
+    note = db.execute("SELECT * FROM wb_job_notes WHERE id = ?", (note_id,)).fetchone()
+    if note is None:
+        abort(404)
+    return note
+
+
+def _touch_job(db, job_id):
+    db.execute(
+        "UPDATE wb_jobs SET updated_at = datetime('now'), updated_by = ? WHERE id = ?",
+        (_username(), job_id),
+    )
+
+
+@bp.route("/api/jobs/<int:job_id>/notes", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_add_note(job_id):
+    """Called on a note's first character (so an untouched box leaves
+    nothing behind); its timestamp is when it was started."""
+    db = get_db()
+    _job_or_404(db, job_id)
+    body = str(_payload().get("body") or "")[:MAX_TEXT]
+    cur = db.execute(
+        "INSERT INTO wb_job_notes (job_id, body, created_by, updated_by) VALUES (?, ?, ?, ?)",
+        (job_id, body, _username(), _username()),
+    )
+    _touch_job(db, job_id)
+    db.commit()
+    return {"ok": True, "note": dict(_note_or_404(db, cur.lastrowid))}
+
+
+@bp.route("/api/notes/<int:note_id>", methods=("PATCH",))
+@permission_required(EDIT, json=True)
+def api_update_note(note_id):
+    db = get_db()
+    note = _note_or_404(db, note_id)
+    body = str(_payload().get("body") or "")[:MAX_TEXT]
+    if body != note["body"]:
+        db.execute(
+            "UPDATE wb_job_notes SET body = ?, updated_at = datetime('now'), updated_by = ? WHERE id = ?",
+            (body, _username(), note_id),
+        )
+        _touch_job(db, note["job_id"])
+        db.commit()
+    return {"ok": True, "note": dict(_note_or_404(db, note_id))}
+
+
+@bp.route("/api/notes/<int:note_id>", methods=("DELETE",))
+@permission_required(EDIT, json=True)
+def api_delete_note(note_id):
+    db = get_db()
+    note = _note_or_404(db, note_id)
+    db.execute("UPDATE wb_job_notes SET deleted_at = datetime('now'), updated_by = ? WHERE id = ?",
+               (_username(), note_id))
+    _record(db, note["job_id"], "note removed", note["body"], None)
+    _touch_job(db, note["job_id"])
+    db.commit()
+    return {"ok": True}
+
+
+@bp.route("/api/notes/<int:note_id>/restore", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_restore_note(note_id):
+    """Undo for removing a note."""
+    db = get_db()
+    note = _note_or_404(db, note_id)
+    db.execute("UPDATE wb_job_notes SET deleted_at = NULL WHERE id = ?", (note_id,))
+    _record(db, note["job_id"], "note removed", None, note["body"])
+    _touch_job(db, note["job_id"])
+    db.commit()
+    return {"ok": True, "note": dict(_note_or_404(db, note_id))}
+
+
+# --- finished jobs -----------------------------------------------------------
+
+@bp.route("/finished")
+@login_required
+def finished():
+    """Jobs marked Done, newest first, searchable. A convenience, not the
+    official service record."""
+    db = get_db()
+    q = " ".join(request.args.get("q", "").split())
+    where, params = "j.done_at IS NOT NULL", []
+    if q:
+        like = f"%{q}%"
+        digits = (q.lstrip("0") or "0") if q.isdigit() else None
+        where += """ AND (
+            j.description LIKE ? OR j.unit_label LIKE ? OR j.vendor LIKE ? OR j.resolution LIKE ?
+            OR j.reported_by LIKE ? OR e.unit_number LIKE ? OR e.common_name LIKE ?
+            OR (? IS NOT NULL AND LTRIM(e.unit_number, '0') = ?)
+            OR EXISTS (SELECT 1 FROM equipment_tags t WHERE t.equipment_id = j.equipment_id AND t.tag LIKE ?)
+            OR EXISTS (SELECT 1 FROM wb_job_notes n WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.body LIKE ?)
+        )"""
+        params = [like] * 7 + [digits, digits, like, like]
+    jobs = _jobs(db, where, params, order="j.done_at DESC, j.id DESC", limit=300)
+    names = {s["id"]: s["name"] for s in statuses(db)}
+    return render_template("whiteboard/finished.html", jobs=jobs, q=q, status_names=names)

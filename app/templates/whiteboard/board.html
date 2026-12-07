@@ -11,6 +11,7 @@
     <h1 class="wb-title">Whiteboard</h1>
     <input type="search" class="wb-filter" id="wb-filter" placeholder="Find: unit, name, tag, text" aria-label="Find on the board" autocomplete="off">
     <span class="wb-saving" id="wb-saving" aria-live="polite"></span>
+    <a class="wb-finished-link" href="{{ url_for('whiteboard.finished') }}">Finished jobs</a>
     {% if can_edit %}
     <button type="button" class="wb-add" id="wb-add" aria-label="Add a job">+ Job</button>
     {% endif %}
@@ -35,6 +36,7 @@
     board: "{{ url_for('whiteboard.api_board') }}",
     units: "{{ url_for('whiteboard.api_units') }}",
     jobs: "{{ url_for('whiteboard.api_create_job') }}",
+    jobPage: "{{ url_for('whiteboard.job_page', job_id=0) }}",
     unitPage: "{{ url_for('equipment.detail', equipment_id=0) }}"
   };
 </script>

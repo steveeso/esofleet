@@ -95,6 +95,13 @@ def _migrate(db):
     _seed_whiteboard_statuses(db)
     _grant_new_permission(db, "0008_grant_whiteboard_edit", "whiteboard.edit")
     _seed_mechanic_role(db)
+    # Whiteboard job detail page (stage 3). Nullable: existing jobs simply
+    # have nothing struck, no reporter, vendor or "what was done".
+    _ensure_column(db, "wb_jobs", "struck", "TEXT")
+    _ensure_column(db, "wb_jobs", "reported_by", "TEXT")
+    _ensure_column(db, "wb_jobs", "reported_contact", "TEXT")
+    _ensure_column(db, "wb_jobs", "vendor", "TEXT")
+    _ensure_column(db, "wb_jobs", "resolution", "TEXT")
     _refresh_warehouse_location_text(db)
 
     db.commit()

@@ -62,6 +62,37 @@
 .wb-row.wb-cont .wb-unit-in:not(:focus) { color: transparent; }
 .wb-row.wb-cont .wb-unit-sub { display: none; }
 
+/* Description as text: one line plain, two or more a checklist. */
+.wb-desc-view { min-height: 44px; padding: 10px; border-radius: 8px; cursor: text; line-height: 1.35; }
+.wb-desc-view:hover { background: rgba(0,0,0,.025); }
+.wb-desc-one { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-item { display: flex; align-items: flex-start; gap: 8px; padding: 1px 0; }
+.wb-item-text { flex: 1; overflow-wrap: anywhere; padding-top: 3px; }
+.wb-tick {
+  flex: none; width: 28px; height: 28px; margin: -1px 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid #AEB6BC; background: #fff; color: #fff; font-size: 0.85rem; font-weight: 800; line-height: 1;
+}
+.wb-tick:hover { border-color: var(--color-green); }
+.wb-tick:disabled { cursor: default; }
+.wb-item.wb-struck .wb-tick { background: var(--color-green); border-color: var(--color-green); }
+.wb-item.wb-struck .wb-item-text { text-decoration: line-through; color: var(--color-ink-muted); }
+.wb-more {
+  margin: 2px 0 0 36px; padding: 2px 0; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 0.85rem; color: var(--color-primary); font-weight: 600;
+}
+.wb-desc[hidden], .wb-desc-view[hidden] { display: none; }
+
+/* Under the description: open the job, checklist progress, latest note. */
+.wb-foot { display: flex; align-items: baseline; gap: 10px; padding: 0 10px; font-size: 0.8rem; color: var(--color-ink-muted); min-width: 0; }
+.wb-foot[hidden] { display: none; }
+.wb-open {
+  flex: none; display: inline-flex; align-items: center; min-height: 30px; padding: 0 8px; margin-left: -8px;
+  border-radius: 6px; color: var(--color-primary); font-weight: 600; text-decoration: none;
+}
+.wb-open:hover { background: #EEF4F6; }
+.wb-open[hidden] { display: none; }
+.wb-progress { flex: none; }
+.wb-latest { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
 .wb-unit-sub { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px; font-size: 0.78rem; color: var(--color-ink-muted); }
 .wb-oos {
   display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 800;
@@ -190,6 +221,8 @@
   .wb-unit-sub { padding: 0 4px; }
   .wb-status-btn { padding: 0 6px; }
   .wb-row.wb-cont .wb-c-unit { display: none; }
+  /* Small screens: just the note count, not the latest note. */
+  .wb-latest { display: none; }
   .wb-row.wb-cont { grid-template-areas: "desc date date" "status mech done"; }
 }
 
@@ -199,4 +232,99 @@
             padding: 0 24px; box-shadow: 0 8px 20px rgba(0,0,0,.25); }
   .wb-rows { padding-bottom: 90px; }
   .wb-filter { max-width: none; }
+}
+
+/* ---- Job detail page ---------------------------------------------------- */
+.wb-back {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; margin-left: -12px;
+  border-radius: 10px; color: var(--color-primary); font-weight: 700; text-decoration: none;
+}
+.wb-back:hover { background: #EEF4F6; }
+.wb-job-heading { flex: 1; min-width: 0; }
+.wb-job-sub { font-size: 0.85rem; color: var(--color-ink-muted); }
+.wb-job-sub a { color: var(--color-primary); font-weight: 600; }
+.wb-muted { color: var(--color-ink-muted); }
+.wb-single { max-width: 860px; }
+.wb-single .wb-row { cursor: default; }
+
+/* The one job's row always uses the card layout here. */
+.wb-single .wb-row {
+  grid-template-columns: 1fr 64px 76px;
+  grid-template-areas:
+    "unit date date"
+    "desc desc desc"
+    "status mech done";
+}
+.wb-single .wb-c-unit { grid-area: unit; }
+.wb-single .wb-c-desc { grid-area: desc; }
+.wb-single .wb-c-status { grid-area: status; }
+.wb-single .wb-c-mech { grid-area: mech; }
+.wb-single .wb-c-date { grid-area: date; }
+.wb-single .wb-c-done { grid-area: done; }
+.wb-single .wb-c-date { max-width: 220px; justify-self: end; width: 100%; }
+
+.wb-done-banner {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px;
+  padding: 10px 14px; border-radius: 12px; background: var(--color-green-bg); color: var(--color-green); font-weight: 600;
+}
+.wb-done-banner[hidden] { display: none; }
+.wb-done-banner .wb-quick { padding: 0 14px; color: var(--color-ink); font-weight: 600; }
+
+.wb-panel {
+  margin-top: 14px; padding: 14px 16px; background: var(--color-panel);
+  border: 1px solid var(--color-border); border-radius: 12px;
+}
+.wb-panel-title { margin: 0 0 10px; font-size: 1.05rem; }
+.wb-panel-title small { font-weight: 400; color: var(--color-ink-muted); font-size: 0.8rem; }
+.wb-history-panel summary { cursor: pointer; margin: 0; }
+.wb-history-panel[open] summary { margin-bottom: 10px; }
+
+.wb-textarea {
+  width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px; resize: none; overflow: hidden;
+  font: inherit; font-size: 1rem; line-height: 1.35; color: var(--color-ink);
+  border: 1px solid var(--color-border); border-radius: 8px; background: #fff;
+}
+.wb-textarea:focus { outline: none; border-color: var(--color-primary); }
+
+.wb-notes { display: flex; flex-direction: column; gap: 10px; }
+.wb-note-head { font-size: 0.8rem; color: var(--color-ink-muted); margin: 0 0 3px 2px; min-height: 1em; }
+.wb-note-head strong { color: var(--color-ink); }
+.wb-note:not(.wb-note-new) .wb-note-body:not(:focus) { border-color: transparent; background: #F7F8F9; }
+.wb-note-new .wb-note-body { border-style: dashed; }
+
+.wb-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
+.wb-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--color-ink-muted); }
+.wb-field input {
+  min-height: 44px; padding: 0 10px; font: inherit; font-size: 1rem; color: var(--color-ink);
+  border: 1px solid var(--color-border); border-radius: 8px; background: #fff;
+}
+.wb-field input:focus { outline: none; border-color: var(--color-primary); }
+.wb-switch { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; cursor: pointer; }
+.wb-switch input { width: 24px; height: 24px; margin: 2px 0 0; flex: none; accent-color: var(--color-primary); }
+.wb-switch small { color: var(--color-ink-muted); }
+
+.wb-history { margin: 0; padding: 0; list-style: none; font-size: 0.85rem; display: flex; flex-direction: column; gap: 6px; }
+
+/* ---- Board header link and finished jobs list --------------------------- */
+.wb-finished-link { font-size: 0.9rem; color: var(--color-primary); font-weight: 600; text-decoration: none; }
+.wb-finished-link:hover { text-decoration: underline; }
+.wb-finished-search { flex: 1; display: flex; }
+.wb-finished-note { margin: -4px 0 12px; font-size: 0.85rem; }
+.wb-finished { display: flex; flex-direction: column; background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
+.wb-finished-row {
+  display: grid; grid-template-columns: 110px minmax(120px, 190px) 1fr minmax(100px, 220px); gap: 12px;
+  padding: 12px 16px; color: inherit; text-decoration: none; align-items: baseline;
+}
+.wb-finished-row + .wb-finished-row { border-top: 1px solid var(--color-border); }
+.wb-finished-row:hover { background: #F4F7F8; }
+.wb-finished-when { color: var(--color-ink-muted); font-size: 0.85rem; }
+.wb-finished-unit { font-weight: 700; }
+.wb-finished-res { display: block; font-size: 0.85rem; color: var(--color-green); }
+.wb-finished-meta { font-size: 0.8rem; color: var(--color-ink-muted); text-align: right; }
+@media (max-width: 760px) {
+  .wb-finished-row { grid-template-columns: 1fr auto; grid-template-areas: "unit when" "desc desc" "meta meta"; gap: 2px 10px; }
+  .wb-finished-when { grid-area: when; }
+  .wb-finished-unit { grid-area: unit; }
+  .wb-finished-desc { grid-area: desc; }
+  .wb-finished-meta { grid-area: meta; text-align: left; }
 }
