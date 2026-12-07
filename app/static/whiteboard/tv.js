@@ -20,8 +20,18 @@
   var shopEl = document.getElementById('tv-shop');
   var offlineEl = document.getElementById('tv-offline');
 
-  var LIVE_EVERY = 3000, PAGE_EVERY = 15000, PAUSE_FOR = 60000;
-  var MAX_FS = 34, MIN_FS = 19;   // px: largest text, and the smallest still readable across the shop
+  // Sizes for a 42" 1080p TV read from 15-20 ft: below ~36px the job text
+  // gets hard to read from the back of the shop. Tune on the real TV from
+  // the address bar: /whiteboard/tv?min=40&max=52&secs=20
+  var q = new URLSearchParams(location.search);
+  function num(name, def, lo, hi) {
+    var v = parseInt(q.get(name), 10);
+    return isNaN(v) ? def : Math.max(lo, Math.min(hi, v));
+  }
+  var LIVE_EVERY = 3000, PAUSE_FOR = 60000;
+  var MIN_FS = num('min', 36, 12, 120);              // px: smallest job text before it pages instead
+  var MAX_FS = Math.max(MIN_FS, num('max', 48, 12, 160));
+  var PAGE_EVERY = num('secs', 15, 5, 120) * 1000;
 
   var data = null, rev = null, statusById = {}, userById = {};
   var pages = [[]], pinned = [], page = 0, pausedUntil = 0;
@@ -182,7 +192,7 @@
     var struck = j.struck || [];
     if (ls.length <= 1) cd.appendChild(el('div', 'tv-desc-one', ls[0] || ''));
     else {
-      var SHOW = 3;
+      var SHOW = 2;   // keeps checklist jobs short: the rest is on the board
       ls.slice(0, SHOW).forEach(function (l) {
         var done = struck.indexOf(lineKey(l)) >= 0;
         cd.appendChild(el('div', 'tv-item' + (done ? ' tv-struck' : ''), (done ? '✓ ' : '○ ') + l));
