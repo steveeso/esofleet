@@ -70,6 +70,7 @@
 <script>
   window.WB_URLS = {
     board: "{{ url_for('whiteboard.api_board') }}",
+    rev: "{{ url_for('whiteboard.api_rev') }}",
     units: "{{ url_for('whiteboard.api_units') }}",
     jobs: "{{ url_for('whiteboard.api_create_job') }}",
     jobPage: "{{ url_for('whiteboard.job_page', job_id=0) }}",

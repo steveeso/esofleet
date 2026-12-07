@@ -103,9 +103,12 @@
   // Each note saves like a board row: created on its first character,
   // then sent ~1 s after typing stops (or at once on tap-away).
 
+  var noteObjs = [];   // drawn now, for the live-update busy check
   function noteObj(data) {
-    return { id: data ? data.id : null, data: data || {}, pending: null, timer: null,
-             chain: Promise.resolve(), failed: false, el: null };
+    var n = { id: data ? data.id : null, data: data || {}, pending: null, timer: null,
+              chain: Promise.resolve(), failed: false, el: null };
+    noteObjs.push(n);
+    return n;
   }
 
   function buildNote(n, isNew) {
@@ -159,6 +162,7 @@
 
   function saveNote(n) {
     clearTimeout(n.timer);
+    n.timer = null;
     if (n.pending === null) return n.chain;
     n.chain = n.chain.then(function () {
       var body = n.pending;
@@ -205,6 +209,7 @@
 
   function drawNotes(notes) {
     notesEl.textContent = '';
+    noteObjs = [];
     notes.forEach(function (data) { notesEl.appendChild(buildNote(noteObj(data), false)); });
     if (!notes.length && !canEdit) notesEl.appendChild(el('div', 'wb-muted', 'No notes.'));
     ensureNewNote();
@@ -260,6 +265,25 @@
     drawHistory(data.history);
   };
   WB.hooks.onDone = function () { drawBanner(); };
+
+  // Live updates: someone else changed this job (or added a note) on
+  // another screen. board.js only calls this when nobody here is typing.
+  WB.addBusyCheck(function () {
+    return noteObjs.some(function (n) { return n.timer || n.pending !== null; });
+  });
+  WB.hooks.onRefresh = function (data) {
+    drawHeading();
+    drawBanner();
+    Object.keys(fields).forEach(function (name) {
+      var input = fields[name];
+      if (document.activeElement === input) return;
+      input.value = data.job[name] || '';
+      if (input.tagName === 'TEXTAREA') autosize(input);
+    });
+    affects.checked = data.job.affects_unit_status;
+    drawNotes(data.notes);
+    drawHistory(data.history);
+  };
   WB.hooks.onChange = function () { drawHeading(); };
   WB.load();
 })();

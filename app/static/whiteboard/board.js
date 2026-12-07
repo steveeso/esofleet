@@ -953,13 +953,9 @@
   function load() {
     api('GET', jobMode ? URLS.jobs + '/' + jobMode : URLS.board).then(function (data) {
       if (jobMode) data.jobs = [data.job];
-      st.statuses = data.statuses;
-      st.statusById = {};
-      data.statuses.forEach(function (s) { st.statusById[s.id] = s; });
-      st.users = data.users;
-      st.userById = {};
-      data.users.forEach(function (u) { st.userById[u.id] = u; });
-      st.me = data.me;
+      setMeta(data);
+      appliedRev = data.rev;
+      startLive();
       rows = data.jobs.map(function (j) { return newRow(j, false); });
       ensureBlank();
       render();
@@ -974,6 +970,74 @@
       rowsEl.textContent = '';
       rowsEl.appendChild(el('div', 'wb-empty', "Couldn't load the board. Check the connection and reload."));
     });
+  }
+
+  function setMeta(data) {
+    st.statuses = data.statuses;
+    st.statusById = {};
+    data.statuses.forEach(function (s) { st.statusById[s.id] = s; });
+    st.users = data.users;
+    st.userById = {};
+    data.users.forEach(function (u) { st.userById[u.id] = u; });
+    st.me = data.me;
+  }
+
+  // ---------- live updates ---------------------------------------------------------
+  // Every few seconds: "has anything changed?" (one small number). If so,
+  // reload the board and fold it in -- but never under someone's fingers:
+  // while anyone is typing, has a picker open or a save is on its way, it
+  // waits and tries again on the next tick.
+
+  var LIVE_EVERY = 3000;
+  var appliedRev = null, liveTimer = null, liveBusy = false;
+  var busyChecks = [];   // panels.js / detail.js add their own
+
+  function busy() {
+    if (popFor || inFlight) return true;
+    var a = document.activeElement;
+    if (a && root.contains(a) && a !== filterEl &&
+        (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox'))) return true;
+    if (rows.some(function (r) { return r.timer || Object.keys(r.pending).length; })) return true;
+    return busyChecks.some(function (f) { return f(); });
+  }
+
+  function startLive() {
+    if (liveTimer) return;
+    liveTimer = setInterval(tick, LIVE_EVERY);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+  }
+
+  function tick() {
+    if (document.hidden || liveBusy) return;
+    liveBusy = true;
+    api('GET', URLS.rev).then(function (data) {
+      if (data.rev === appliedRev || busy()) return;
+      return api('GET', jobMode ? URLS.jobs + '/' + jobMode : URLS.board).then(function (fresh) {
+        if (busy()) return;   // someone started typing while it loaded
+        merge(fresh);
+        appliedRev = fresh.rev;
+      });
+    }).catch(function () { /* offline: the next tick tries again */ })
+      .then(function () { liveBusy = false; });
+  }
+
+  function merge(data) {
+    setMeta(data);
+    if (jobMode) {
+      if (rows[0]) applyServer(rows[0], data.job);
+      if (hooks.onRefresh) hooks.onRefresh(data);
+      return;
+    }
+    var fresh = {};
+    data.jobs.forEach(function (j) { fresh[j.id] = j; });
+    rows.slice().forEach(function (r) {
+      if (!r.id) return;                      // the empty row, or one still being created
+      if (fresh[r.id]) { applyServer(r, fresh[r.id]); delete fresh[r.id]; }
+      else removeRow(r);                      // finished (or moved) on another screen
+    });
+    data.jobs.forEach(function (j) { if (fresh[j.id]) rows.push(newRow(j, false)); });
+    render();
+    if (hooks.onRefresh) hooks.onRefresh(data);
   }
 
   // A unit's status changed elsewhere (tagged out / back in from the side
@@ -993,7 +1057,8 @@
     api: api, el: el, st: st, hooks: hooks, URLS: URLS, canEdit: canEdit, TYPE_DELAY: TYPE_DELAY,
     change: change, flush: flush, enqueue: enqueue, withRetry: withRetry, showToast: showToast,
     applyServer: applyServer, updateRow: updateRow, showSaving: showSaving,
-    load: load, updateUnit: updateUnit
+    load: load, updateUnit: updateUnit,
+    addBusyCheck: function (f) { busyChecks.push(f); }
   };
 
   // Dates like "Tomorrow" and "2 days late" depend on today: refresh them.

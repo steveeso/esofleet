@@ -207,9 +207,12 @@
     shopCount.textContent = n ? n : '';
   }
 
+  var liveNotes = [];   // the notes drawn now, for the live-update busy check
   function noteObj(data) {
-    return { id: data ? data.id : null, data: data || { struck: [] }, pending: {}, timer: null,
-             chain: Promise.resolve(), failed: false, el: null, editing: false };
+    var n = { id: data ? data.id : null, data: data || { struck: [] }, pending: {}, timer: null,
+              chain: Promise.resolve(), failed: false, el: null, editing: false };
+    liveNotes.push(n);
+    return n;
   }
 
   function lines(n) { return String(n.data.body || '').split('\n').filter(function (l) { return l.trim(); }); }
@@ -418,6 +421,7 @@
 
   function flush(n) {
     clearTimeout(n.timer);
+    n.timer = null;
     if (!Object.keys(n.pending).length) return n.chain;
     return WB.enqueue(n, function () {
       var patch = n.pending;
@@ -501,6 +505,7 @@
 
   function drawShop(notes) {
     shopList.textContent = '';
+    liveNotes = [];
     notes.forEach(function (data) {
       var n = noteObj(data);
       shopList.appendChild(buildNote(n, false));
@@ -524,6 +529,22 @@
   if (window.matchMedia('(max-width: 760px)').matches) {
     document.querySelectorAll('.wb-side-panel').forEach(function (d) { d.open = false; });
   }
+
+  // Live updates (board.js): wait while a note is being written or the
+  // tag-out search is open; otherwise redraw both panels from the server.
+  WB.addBusyCheck(function () {
+    if (picker) return true;
+    var a = document.activeElement;
+    if (a && shopList.contains(a) && a.tagName === 'TEXTAREA') return true;
+    // Mid-edit, a Done armed, or a save not yet sent.
+    return !!shopList.querySelector('.wb-editing, .wb-confirm') || pendingShop();
+  });
+  function pendingShop() { return liveNotes.some(function (n) { return n.timer || Object.keys(n.pending).length; }); }
+  WB.hooks.onRefresh = function (data) {
+    users = data.users || users;
+    drawOos(data.oos || []);
+    drawShop(data.shop_notes || []);
+  };
 
   WB.hooks.onLoad = function (data) {
     forTags = data.shop_for || [];

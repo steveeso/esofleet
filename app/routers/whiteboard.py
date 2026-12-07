@@ -332,12 +332,23 @@ def board():
     return render_template("whiteboard/board.html", can_edit=EDIT in g.perms)
 
 
+@bp.route("/tv")
+@login_required
+def tv():
+    """The shop TV: read-only, no menus, live. Meant for its own Viewer
+    account, signed in once on the TV's browser."""
+    return render_template("whiteboard/tv.html")
+
+
 # --- JSON API ----------------------------------------------------------------
 
 @bp.route("/api/board")
 @login_required
 def api_board():
     db = get_db()
+    # Read first: a change landing mid-request then just means one extra
+    # reload next time, never a missed one.
+    rev = board_revision(db)
     return {
         "statuses": [dict(s) for s in statuses(db)],
         "users": _users(db),
@@ -345,9 +356,23 @@ def api_board():
         "oos": oos_units(db),
         "shop_notes": shop_notes(db),
         "shop_for": SHOP_FOR_TAGS,
+        "rev": rev,
         "me": g.user["id"],
         "can_edit": EDIT in g.perms,
     }
+
+
+def board_revision(db):
+    row = db.execute("SELECT rev FROM wb_revision WHERE id = 1").fetchone()
+    return row[0] if row else 0
+
+
+@bp.route("/api/rev")
+@login_required
+def api_rev():
+    """Polled every few seconds by every open board, job page and TV: tiny on
+    purpose. A screen reloads the board only when this number has moved."""
+    return {"rev": board_revision(get_db())}
 
 
 @bp.route("/api/units")
@@ -595,7 +620,9 @@ def job_page(job_id):
 @login_required
 def api_job(job_id):
     db = get_db()
+    rev = board_revision(db)
     return {
+        "rev": rev,
         "job": _job_or_404(db, job_id),
         "notes": _notes(db, job_id),
         "history": _history(db, job_id),

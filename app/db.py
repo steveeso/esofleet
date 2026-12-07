@@ -108,6 +108,7 @@ def _migrate(db):
     _ensure_column(db, "wb_jobs", "parts_eta_text", "TEXT")
     _ensure_column(db, "wb_jobs", "parts_eta_iso", "TEXT")
     _flag_parts_eta_status(db)
+    _ensure_board_revision_triggers(db)
     _refresh_warehouse_location_text(db)
 
     db.commit()
@@ -361,6 +362,29 @@ def _seed_whiteboard_statuses(db):
             (status, color, order, 1 if order == 0 else 0),
         )
     _mark_migration_applied(db, name)
+
+
+# What the Whiteboard shows, and so what bumps wb_revision. For equipment
+# only the columns the board displays count (not e.g. a location edit).
+BOARD_WATCHED = {
+    "wb_jobs": None, "wb_job_mechanics": None, "wb_job_notes": None, "wb_shop_notes": None,
+    "wb_statuses": None, "equipment_tags": None,
+    "equipment": "status, status_changed_at, common_name, priority, unit_number, year, make, model",
+    "users": "username",
+}
+
+
+def _ensure_board_revision_triggers(db):
+    """Idempotent: CREATE TRIGGER IF NOT EXISTS. Each trigger is one cheap
+    UPDATE of a single row."""
+    for table, cols in BOARD_WATCHED.items():
+        for event in ("INSERT", "UPDATE", "DELETE"):
+            on = f"UPDATE OF {cols}" if event == "UPDATE" and cols else event
+            db.execute(
+                f"""CREATE TRIGGER IF NOT EXISTS wb_rev_{table}_{event.lower()}
+                    AFTER {on} ON {table}
+                    BEGIN UPDATE wb_revision SET rev = rev + 1 WHERE id = 1; END"""
+            )
 
 
 def _flag_parts_eta_status(db):

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" data-env="{{ app_env }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Whiteboard TV · {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='whiteboard/tv.css') }}">
+</head>
+<body class="tv-body">
+<div class="tv" id="tv">
+  <header class="tv-head">
+    <div class="tv-title">Whiteboard{% if app_env == 'test' %} <span class="env-badge">Test</span>{% endif %}</div>
+    <div class="tv-counts" id="tv-counts"></div>
+    <div class="tv-page" id="tv-page"></div>
+    <div class="tv-clock" id="tv-clock"></div>
+  </header>
+  <main class="tv-main">
+    <section class="tv-jobs" id="tv-jobs" aria-label="Jobs">
+      <div class="tv-empty">Loading…</div>
+    </section>
+    <aside class="tv-side">
+      <section class="tv-panel tv-oos">
+        <h2>Out of service <span id="tv-oos-count"></span></h2>
+        <ul id="tv-oos"></ul>
+      </section>
+      <section class="tv-panel tv-shop">
+        <h2>Shop notes</h2>
+        <div id="tv-shop"></div>
+      </section>
+    </aside>
+  </main>
+  <div class="tv-offline" id="tv-offline" hidden>Connection lost. Retrying…</div>
+</div>
+<script src="{{ url_for('static', filename='whiteboard/dates.js') }}"></script>
+<script>
+  window.TV_URLS = {
+    board: "{{ url_for('whiteboard.api_board') }}",
+    rev: "{{ url_for('whiteboard.api_rev') }}"
+  };
+</script>
+<script src="{{ url_for('static', filename='whiteboard/tv.js') }}"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@
     <input type="search" class="wb-filter" id="wb-filter" placeholder="Find: unit, name, tag, text" aria-label="Find on the board" autocomplete="off">
     <span class="wb-saving" id="wb-saving" aria-live="polite"></span>
     <a class="wb-finished-link" href="{{ url_for('whiteboard.finished') }}">Finished jobs</a>
+    <a class="wb-finished-link" href="{{ url_for('whiteboard.tv') }}" title="Big-screen view for the shop TV">TV view</a>
     {% if can_edit %}
     <button type="button" class="wb-add" id="wb-add" aria-label="Add a job">+ Job</button>
     {% endif %}
@@ -74,6 +75,7 @@
 <script>
   window.WB_URLS = {
     board: "{{ url_for('whiteboard.api_board') }}",
+    rev: "{{ url_for('whiteboard.api_rev') }}",
     units: "{{ url_for('whiteboard.api_units') }}",
     jobs: "{{ url_for('whiteboard.api_create_job') }}",
     jobPage: "{{ url_for('whiteboard.job_page', job_id=0) }}",

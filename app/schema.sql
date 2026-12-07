@@ -492,3 +492,13 @@ CREATE TABLE IF NOT EXISTS wb_shop_notes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wb_shop_notes_open ON wb_shop_notes(done_at);
+
+-- Whiteboard live updates (stage 5): one number that goes up whenever
+-- anything the board shows changes. Screens check it every few seconds and
+-- only reload the board when it moved. Bumped by triggers (see db.py), so
+-- changes made anywhere in EsoFleet count, not just ones from the board.
+CREATE TABLE IF NOT EXISTS wb_revision (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    rev INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO wb_revision (id, rev) VALUES (1, 0);

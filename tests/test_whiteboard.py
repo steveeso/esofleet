@@ -541,3 +541,49 @@ def test_parts_eta_flag_added_to_older_databases(tmp_path):
     create_app({"DATABASE": str(path), "TESTING": True})
     con = sqlite3.connect(path)
     assert con.execute("SELECT name FROM wb_statuses WHERE asks_parts_eta = 1").fetchall() == [("Waiting on Parts",)]
+
+
+# --- Stage 5: live updates ----------------------------------------------------------
+
+def _rev(client):
+    return client.get("/whiteboard/api/rev").get_json()["rev"]
+
+
+def test_revision_moves_on_every_board_change(client, app, units):
+    login(client, "editor")
+    r0 = _rev(client)
+    job = _create(client, equipment_id=units["806"], description="a")
+    r1 = _rev(client)
+    assert r1 > r0
+    client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"description": "ab"})
+    r2 = _rev(client); assert r2 > r1
+    client.post(f"/whiteboard/api/jobs/{job['id']}/notes", json={"body": "called Ford"})
+    r3 = _rev(client); assert r3 > r2
+    client.post("/whiteboard/api/shop-notes", json={"body": "meeting"})
+    r4 = _rev(client); assert r4 > r3
+    client.post(f"/whiteboard/api/units/{units['025']}/tag-out")
+    r5 = _rev(client); assert r5 > r4
+    assert client.get("/whiteboard/api/board").get_json()["rev"] == r5
+
+
+def test_revision_catches_unit_edits_outside_the_board_but_not_unrelated_ones(client, app, units):
+    login(client, "viewer")
+    r0 = _rev(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE equipment SET notes = 'x' WHERE id = ?", (units["806"],))
+        db.commit()
+    assert _rev(client) == r0, "a column the board doesn't show"
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE equipment SET common_name = 'Ladder Six' WHERE id = ?", (units["806"],))
+        db.commit()
+    assert _rev(client) > r0
+
+
+def test_tv_page_loads_read_only(client, units):
+    login(client, "viewer")
+    page = client.get("/whiteboard/tv")
+    assert page.status_code == 200
+    html = page.get_data(as_text=True)
+    assert 'id="tv"' in html and "wb-add" not in html
