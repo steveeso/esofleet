@@ -452,7 +452,7 @@
     return 'n' + row.key;
   }
 
-  function sortKey(row) {
+  function unitKey(row) {
     var j = row.job;
     if (j.unit) {
       var n = parseInt(j.unit.number, 10);
@@ -466,6 +466,78 @@
     for (var i = 0; i < a.length; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; }
     return 0;
   }
+
+  // ---------- sorting ------------------------------------------------------------
+  // Unit # by default (a unit's jobs stay together, like the real board).
+  // Each screen remembers its own choice, so the TV can differ from a phone.
+
+  var SORT_DIR = { unit: 1, added: -1, status: 1, mech: 1, date: 1 };   // first-tap direction
+  var sort = { key: 'unit', dir: 1 };
+  try {
+    var saved = (localStorage.getItem('wb-sort') || '').split(':');
+    if (SORT_DIR.hasOwnProperty(saved[0])) sort = { key: saved[0], dir: saved[1] === '-1' ? -1 : 1 };
+  } catch (e) { /* private browsing: just don't remember */ }
+
+  /* [missing, value...]: rows with nothing to sort by always go last, in
+     either direction. */
+  function sortValue(row) {
+    var j = row.job;
+    switch (sort.key) {
+      case 'added': return [0, row.id || 0];
+      case 'status': {
+        var s = st.statusById[j.status_id];
+        return s ? [0, s.sort_order, s.id] : [1];
+      }
+      case 'mech': {
+        var u = (j.mechanic_ids || []).map(function (id) { return st.userById[id]; }).filter(Boolean)[0];
+        return u ? [0, u.initials, u.username] : [1];
+      }
+      case 'date':
+        if (j.date_iso) return [0, j.date_iso];
+        return j.date_text ? [1, j.date_text.toLowerCase()] : [2];
+      default: return [0].concat(unitKey(row));
+    }
+  }
+
+  function cmpRows(a, b) {
+    var ka = sortValue(a), kb = sortValue(b);
+    if (ka[0] !== kb[0]) return ka[0] - kb[0];
+    return sort.dir * cmp(ka.slice(1), kb.slice(1)) || cmp(unitKey(a), unitKey(b)) || (a.id || 0) - (b.id || 0);
+  }
+
+  function setSort(key, dir) {
+    sort = { key: key, dir: dir };
+    try { localStorage.setItem('wb-sort', key + ':' + dir); } catch (e) { /* ignore */ }
+    drawSortUi();
+    render();
+  }
+
+  var sortBtns = root.querySelectorAll('.wb-sort-btn');
+  var sortSelect = document.getElementById('wb-sort');
+  function drawSortUi() {
+    Array.prototype.forEach.call(sortBtns, function (b) {
+      var on = b.dataset.sort === sort.key;
+      b.classList.toggle('wb-sorted', on);
+      b.dataset.arrow = on ? (sort.dir > 0 ? '▲' : '▼') : '';
+      b.setAttribute('aria-sort', on ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none');
+    });
+    if (sortSelect) {
+      var v = sort.key + ':' + sort.dir;
+      var has = Array.prototype.some.call(sortSelect.options, function (o) { return o.value === v; });
+      sortSelect.value = has ? v : sort.key + ':' + SORT_DIR[sort.key];
+    }
+  }
+  Array.prototype.forEach.call(sortBtns, function (b) {
+    b.addEventListener('click', function () {
+      var k = b.dataset.sort;
+      setSort(k, k === sort.key ? -sort.dir : SORT_DIR[k]);
+    });
+  });
+  if (sortSelect) sortSelect.addEventListener('change', function () {
+    var p = sortSelect.value.split(':');
+    setSort(p[0], parseInt(p[1], 10));
+  });
+  if (!jobMode) drawSortUi();
 
   function matches(row, q) {
     if (!q || row.blank) return true;
@@ -488,12 +560,12 @@
     }
     var q = filterEl.value.trim().toLowerCase().replace(/^0+(?=\d)/, '');
     var locals = rows.filter(function (r) { return r.local; });
-    var rest = rows.filter(function (r) { return !r.local; }).sort(function (a, b) {
-      return cmp(sortKey(a), sortKey(b)) || (a.id || 0) - (b.id || 0);
-    });
+    var rest = rows.filter(function (r) { return !r.local; }).sort(cmpRows);
     var groups = [], byKey = {};
     locals.concat(rest).forEach(function (row) {
-      var k = groupKey(row);
+      // Grouped under one unit only when sorted by unit; otherwise each job
+      // stands on its own and shows its unit.
+      var k = sort.key === 'unit' ? groupKey(row) : 'r' + row.key;
       if (!byKey[k]) { byKey[k] = []; groups.push(byKey[k]); }
       byKey[k].push(row);
     });

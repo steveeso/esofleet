@@ -19,9 +19,25 @@
 
   <div class="wb-layout">
     <div class="wb-table">
-      <div class="wb-head" aria-hidden="true">
-        <span>Unit</span><span>Job</span><span>Status</span><span>Mech</span><span>Date</span><span></span>
+      {# Tap a heading to sort by it, again to flip. Phones get the dropdown. #}
+      <div class="wb-head">
+        <button type="button" class="wb-sort-btn" data-sort="unit">Unit</button>
+        <button type="button" class="wb-sort-btn" data-sort="added" title="Sort by when the job was added">Job</button>
+        <button type="button" class="wb-sort-btn" data-sort="status">Status</button>
+        <button type="button" class="wb-sort-btn" data-sort="mech">Mech</button>
+        <button type="button" class="wb-sort-btn" data-sort="date">Date</button>
+        <span></span>
       </div>
+      <label class="wb-sort-narrow">Sort
+        <select id="wb-sort">
+          <option value="unit:1">Unit #</option>
+          <option value="added:-1">Newest added</option>
+          <option value="added:1">Oldest added</option>
+          <option value="status:1">Status</option>
+          <option value="mech:1">Mechanic</option>
+          <option value="date:1">Date (soonest)</option>
+        </select>
+      </label>
       <div class="wb-rows" id="wb-rows">
         <div class="wb-empty">Loading…</div>
       </div>

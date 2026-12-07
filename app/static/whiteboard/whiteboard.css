@@ -436,3 +436,24 @@
 .wb-oos-eta.late { color: var(--color-red); }
 /* The job page has no floating "+ Job" button to leave room for. */
 .wb-single .wb-rows { padding-bottom: 0; }
+
+/* Sortable column headings. */
+.wb-sort-btn {
+  padding: 4px 0; border: 0; background: none; cursor: pointer; text-align: left;
+  font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit;
+}
+.wb-sort-btn:hover { color: var(--color-ink); }
+.wb-sort-btn.wb-sorted { color: var(--color-primary); font-weight: 800; }
+.wb-sort-btn[data-arrow]:not([data-arrow=""])::after { content: " " attr(data-arrow); font-size: 0.7em; }
+/* Phones / narrow boards: no headings, so a dropdown instead. */
+.wb-sort-narrow { display: none; }
+@container (max-width: 820px) {
+  .wb-sort-narrow {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 8px;
+    font-size: 0.85rem; color: var(--color-ink-muted);
+  }
+  .wb-sort-narrow select {
+    min-height: 40px; padding: 0 10px; font: inherit; font-size: 0.95rem; color: var(--color-ink);
+    border: 1px solid var(--color-border); border-radius: 8px; background: #fff;
+  }
+}
