@@ -70,7 +70,9 @@ def read_sheet(path):
     return sheet
 
 
-def run(db, sheet):
+def run(db, sheet, actions=None):
+    """Make the changes. If `actions` is a list, each match is also appended
+    to it as (unit, info_value, part_value, number, brand)."""
     log, problems = [], []
     info_items = db.execute(
         """SELECT i.id, i.equipment_id, e.unit_number, i.value FROM equipment_info_items i
@@ -116,6 +118,8 @@ def run(db, sheet):
             )
             log.append(f"{item['unit_number']}: {number} ({brand or 'OEM'}) -> alternate of {part['label']} {part['value']}")
         db.execute("DELETE FROM equipment_info_items WHERE id = ?", (item["id"],))
+        if actions is not None:
+            actions.append((item["unit_number"], item["value"], part["value"], number, brand))
     return log, problems
 
 
