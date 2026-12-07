@@ -425,7 +425,7 @@
     var eta = job.parts_eta_iso ? D.friendly(job.parts_eta_iso, today()) : null;
     var late = !!(eta && eta.overdue);
     ui.etaBtn.textContent = !job.parts_eta_text ? '+ Parts ETA'
-      : 'Parts ' + (eta ? (eta.overdue ? eta.text : 'ETA ' + eta.text) : job.parts_eta_text);
+      : D.etaLabel(job.parts_eta_iso, job.parts_eta_text, today());
     ui.etaBtn.classList.toggle('wb-empty-val', !job.parts_eta_text);
     ui.etaBtn.classList.toggle('wb-eta-late', late);
     ui.etaBtn.title = job.parts_eta_iso ? 'Parts ETA ' + job.parts_eta_iso : 'When are the parts coming?';

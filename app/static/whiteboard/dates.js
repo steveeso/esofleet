@@ -119,6 +119,16 @@
     return d.getFullYear() === today.getFullYear() ? s : s + ', ' + d.getFullYear();
   }
 
+  /* The Parts ETA label: always the actual date, e.g. "Parts ETA: Thu Dec 10",
+     or "Parts ETA: Fri Dec 4 · 3 days late". Typed text that isn't a date
+     shows as typed. */
+  function etaLabel(isoString, text, today) {
+    var d = fromIso(isoString);
+    if (!d) return 'Parts ETA: ' + text;
+    var f = friendly(isoString, today);
+    return 'Parts ETA: ' + longLabel(d, today) + (f.overdue ? ' · ' + f.text : '');
+  }
+
   /* How a stored date shows on the board: {text, overdue}. */
   function friendly(isoString, today) {
     today = startOfDay(today || new Date());
@@ -157,5 +167,5 @@
   }
 
   root.WBDates = { stamp: stamp, parse: parse, iso: iso, fromIso: fromIso, friendly: friendly, preview: preview,
-                   longLabel: longLabel, addDays: addDays, startOfDay: startOfDay, daysBetween: daysBetween };
+                   longLabel: longLabel, etaLabel: etaLabel, addDays: addDays, startOfDay: startOfDay, daysBetween: daysBetween };
 })(typeof window !== 'undefined' ? window : this);

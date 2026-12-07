@@ -425,7 +425,7 @@
 .wb-eta-btn {
   min-height: 34px; width: 100%; padding: 0 8px; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
   border: 1px solid var(--color-border); border-radius: 8px; background: #fff; color: var(--color-ink);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.2; padding-top: 4px; padding-bottom: 4px;   /* long dates wrap rather than get cut off */
 }
 .wb-eta-btn[hidden] { display: none; }
 .wb-eta-btn.wb-empty-val { border-style: dashed; }

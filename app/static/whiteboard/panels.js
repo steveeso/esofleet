@@ -64,7 +64,7 @@
         if (u.parts_eta_text) {
           var f = u.parts_eta_iso ? D.friendly(u.parts_eta_iso, D.startOfDay(new Date())) : null;
           sub.appendChild(el('span', 'wb-oos-eta' + (f && f.overdue ? ' late' : ''),
-            'Parts ' + (f ? (f.overdue ? f.text : 'ETA ' + f.text) : u.parts_eta_text)));
+            D.etaLabel(u.parts_eta_iso, u.parts_eta_text, D.startOfDay(new Date()))));
         }
       } else {
         sub.appendChild(el('span', 'wb-muted', 'no job on the board'));
