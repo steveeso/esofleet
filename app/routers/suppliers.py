@@ -220,41 +220,55 @@ def list_suppliers():
 @login_required
 def print_view():
     """A plain, printable supplier directory (Print or "Save as PDF" from the
-    browser). Takes the list's filters, or ?id= for one supplier."""
+    browser). Every supplier is on the page; a picker (not printed) chooses
+    which ones print, one by one or a whole category at a time. What starts
+    ticked: ?ids=1,2,3, or ?id= for one supplier, or else the list's
+    filters (?q=&category=&show=), as on the Suppliers list."""
     db = get_db()
     one = request.args.get("id", type=int)
     if one:
-        suppliers = [_supplier_or_404(db, one)]
-        q, show, category_id = "", "all", None
+        _supplier_or_404(db, one)
+        selected = [one]
+        back_url = url_for("suppliers.detail", supplier_id=one)
     else:
-        suppliers, q, show, category_id = _filtered_suppliers(db, request.args)
+        back_url = url_for("suppliers.list_suppliers", **{
+            k: v for k, v in request.args.items() if k in ("q", "category", "show")
+        })
+        raw_ids = request.args.get("ids", "")
+        if raw_ids:
+            selected = [int(x) for x in raw_ids.split(",") if x.strip().isdigit()]
+        else:
+            selected = [s["id"] for s in _filtered_suppliers(db, request.args)[0]]
+
+    suppliers = db.execute(
+        "SELECT * FROM suppliers ORDER BY is_active DESC, name COLLATE NOCASE, id"
+    ).fetchall()
     ids = [s["id"] for s in suppliers]
     contacts = {sid: [] for sid in ids}
-    if ids:
-        marks = ",".join("?" * len(ids))
-        for c in db.execute(
-            f"""SELECT * FROM supplier_contacts WHERE supplier_id IN ({marks})
-                ORDER BY sort_order, name COLLATE NOCASE""",
-            ids,
-        ):
-            contacts[c["supplier_id"]].append(c)
-    filters = []
-    if q:
-        filters.append(f'matching "{q}"')
-    if category_id:
-        cat = db.execute("SELECT name FROM supplier_categories WHERE id = ?", (category_id,)).fetchone()
-        if cat:
-            filters.append(f"category: {cat['name']}")
-    if not one and show != "active":
-        filters.append("inactive only" if show == "inactive" else "active and inactive")
+    for c in db.execute("SELECT * FROM supplier_contacts ORDER BY sort_order, name COLLATE NOCASE"):
+        contacts[c["supplier_id"]].append(c)
+    categories_by_supplier = _categories_for(db, ids)
+
+    # Picker groups: each category with its suppliers (a supplier can be in
+    # several), then the ones with no category.
+    groups = []
+    for cat in _all_categories(db):
+        members = [s for s in suppliers if any(c["id"] == cat["id"] for c in categories_by_supplier[s["id"]])]
+        if members:
+            groups.append({"name": cat["name"], "suppliers": members})
+    loose = [s for s in suppliers if not categories_by_supplier[s["id"]]]
+    if loose:
+        groups.append({"name": "No category", "suppliers": loose})
+
     return render_template(
         "suppliers/print.html",
         suppliers=suppliers,
+        selected=set(selected),
+        groups=groups,
         contacts=contacts,
-        categories_by_supplier=_categories_for(db, ids),
+        categories_by_supplier=categories_by_supplier,
         brands_by_supplier=_brands_for(db, ids),
-        filters=filters,
-        single=bool(one),
+        back_url=back_url,
         printed_on=f"{datetime.now():%b} {datetime.now().day}, {datetime.now().year}",
     )
 

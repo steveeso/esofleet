@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if single %}{{ suppliers[0]['name'] }}{% else %}Supplier directory{% endif %} · {{ app_name }}</title>
+  <title>Supplier directory · {{ app_name }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/print-directory.css') }}">
 </head>
@@ -11,37 +11,56 @@
 
 <div class="pd-toolbar no-print">
   <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save as PDF</button>
-  <a class="btn" href="{{ url_for('suppliers.detail', supplier_id=suppliers[0]['id']) if single else url_for('suppliers.list_suppliers', **request.args) }}">Back</a>
+  <a class="btn" href="{{ back_url }}">Back</a>
   <span class="pd-hint">To get a PDF, pick “Save as PDF” as the printer.</span>
 </div>
+
+{# Choosing what prints. Not printed itself. #}
+<details class="pd-picker no-print" id="pd-picker" open>
+  <summary>
+    <span class="pd-picker-title">Choose suppliers</span>
+    <span class="pd-picker-count" id="pd-count"></span>
+  </summary>
+  <div class="pd-picker-actions">
+    <button type="button" class="btn btn-sm" data-pick="all">Select all</button>
+    <button type="button" class="btn btn-sm" data-pick="active">All active</button>
+    <button type="button" class="btn btn-sm" data-pick="none">Select none</button>
+    <span class="pd-hint-dark">Tick a category to add or remove all its suppliers.</span>
+  </div>
+  <div class="pd-groups">
+    {% for grp in groups %}
+    <fieldset class="pd-group">
+      <legend>
+        <label class="pd-cat"><input type="checkbox" class="pd-cat-box"> {{ grp.name }} <span class="pd-n">{{ grp.suppliers|length }}</span></label>
+      </legend>
+      {% for s in grp.suppliers %}
+      <label class="pd-pick{{ ' pd-pick-inactive' if not s['is_active'] }}">
+        <input type="checkbox" class="pd-sup-box" value="{{ s['id'] }}" {{ 'checked' if s['id'] in selected }}>
+        {{ s['name'] }}{% if not s['is_active'] %} <span class="pd-n">inactive</span>{% endif %}
+      </label>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+  </div>
+</details>
 
 <main class="pd-page">
   <header class="pd-head">
     <div>
-      <h1>{% if single %}{{ suppliers[0]['name'] }}{% else %}Supplier directory{% endif %}</h1>
-      <div class="pd-sub">
-        {{ app_name }}
-        {% if not single %} · {{ suppliers|length }} supplier{{ '' if suppliers|length == 1 else 's' }}{% endif %}
-        {% if filters %} · {{ filters|join(', ') }}{% endif %}
-      </div>
+      <h1 id="pd-title">Supplier directory</h1>
+      <div class="pd-sub">{{ app_name }}<span id="pd-sub-count"></span></div>
     </div>
     <div class="pd-date">Printed {{ printed_on }}</div>
   </header>
 
-  {% if not suppliers %}
-  <p class="pd-empty">No suppliers match these filters.</p>
-  {% endif %}
+  <p class="pd-empty" id="pd-empty" {{ 'hidden' if selected }}>No suppliers selected. Tick some above.</p>
 
   {% for s in suppliers %}
   {% set cats = categories_by_supplier[s['id']] %}
   {% set brands = brands_by_supplier[s['id']] %}
   {% set people = contacts[s['id']] %}
-  <section class="pd-supplier">
-    {% if not single %}
+  <section class="pd-supplier" data-sid="{{ s['id'] }}" data-name="{{ s['name'] }}" data-active="{{ s['is_active'] }}" {{ 'hidden' if s['id'] not in selected }}>
     <h2>{{ s['name'] }}{% if not s['is_active'] %} <span class="pd-inactive">Inactive</span>{% endif %}</h2>
-    {% elif not s['is_active'] %}
-    <p><span class="pd-inactive">Inactive</span></p>
-    {% endif %}
 
     <dl class="pd-facts">
       {% if s['phone'] %}<div><dt>Phone</dt><dd>{{ s['phone'] }}</dd></div>{% endif %}
@@ -77,5 +96,78 @@
   </section>
   {% endfor %}
 </main>
+
+<script>
+(function () {
+  'use strict';
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('.pd-sup-box'));
+  var sections = Array.prototype.slice.call(document.querySelectorAll('.pd-supplier'));
+  var total = sections.length;
+
+  function chosen() {
+    var ids = {};
+    boxes.forEach(function (b) { if (b.checked) ids[b.value] = true; });
+    return ids;
+  }
+
+  function setSupplier(id, on) {
+    boxes.forEach(function (b) { if (b.value === id) b.checked = on; });
+  }
+
+  // Show the ticked suppliers, update the counts and category ticks, and keep
+  // the choice in the address so a reload or bookmark prints the same set.
+  function refresh() {
+    var ids = chosen(), shown = [];
+    sections.forEach(function (s) {
+      var on = !!ids[s.getAttribute('data-sid')];
+      s.hidden = !on;
+      if (on) shown.push(s);
+    });
+    document.querySelectorAll('.pd-group').forEach(function (g) {
+      var own = g.querySelectorAll('.pd-sup-box'), n = 0;
+      own.forEach(function (b) { if (b.checked) n++; });
+      var cat = g.querySelector('.pd-cat-box');
+      cat.checked = n === own.length;
+      cat.indeterminate = n > 0 && n < own.length;
+    });
+    var one = shown.length === 1;
+    document.getElementById('pd-title').textContent = one ? shown[0].getAttribute('data-name') : 'Supplier directory';
+    sections.forEach(function (s) { s.classList.toggle('pd-solo', one); });
+    sections.forEach(function (s, i) { s.classList.toggle('pd-last', s === shown[shown.length - 1]); });
+    document.getElementById('pd-sub-count').textContent =
+      shown.length > 1 ? ' · ' + shown.length + ' suppliers' : '';
+    document.getElementById('pd-count').textContent = shown.length + ' of ' + total + ' selected';
+    document.getElementById('pd-empty').hidden = shown.length > 0;
+    document.title = (one ? shown[0].getAttribute('data-name') : 'Supplier directory') + ' · ' + {{ app_name|tojson }};
+
+    var url = new URL(location.href);
+    ['id', 'q', 'category', 'show'].forEach(function (k) { url.searchParams.delete(k); });
+    url.searchParams.set('ids', shown.map(function (s) { return s.getAttribute('data-sid'); }).join(','));
+    history.replaceState(null, '', url.pathname + '?' + url.searchParams.toString().replace(/%2C/g, ','));
+  }
+
+  boxes.forEach(function (b) {
+    b.addEventListener('change', function () { setSupplier(b.value, b.checked); refresh(); });
+  });
+  document.querySelectorAll('.pd-group').forEach(function (g) {
+    var cat = g.querySelector('.pd-cat-box');
+    cat.addEventListener('change', function () {
+      g.querySelectorAll('.pd-sup-box').forEach(function (b) { setSupplier(b.value, cat.checked); });
+      refresh();
+    });
+  });
+  document.querySelectorAll('[data-pick]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var how = btn.getAttribute('data-pick');
+      sections.forEach(function (s) {
+        var on = how === 'all' || (how === 'active' && s.getAttribute('data-active') === '1');
+        setSupplier(s.getAttribute('data-sid'), on);
+      });
+      refresh();
+    });
+  });
+  refresh();
+})();
+</script>
 </body>
 </html>

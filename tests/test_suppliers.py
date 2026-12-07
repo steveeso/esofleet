@@ -234,14 +234,20 @@ def test_nav_has_suppliers_link(client):
     assert b'href="/suppliers/"' in client.get("/").data
 
 
+def _printed(page):
+    """Names of the suppliers that start ticked (shown) on the print page."""
+    import re
+    return sorted(re.findall(r'<section class="pd-supplier"[^>]*data-name="([^"]*)" data-active="\d" >', page))
+
+
 def test_print_view_lists_suppliers_with_contacts_and_follows_filters(app, client):
     login(client, "editor")
     filters = _category_id(app, "Filters")
     a = _add_supplier(client, category_ids=[str(filters)], address="12 Main St\nOttawa", notes="Ask for Dave")
-    _add_supplier(client, name="Tire Town", phone="613 555 0000", brands="")
+    t = _add_supplier(client, name="Tire Town", phone="613 555 0000", brands="")
     client.post(f"/suppliers/{a}/contacts/new", data={"name": "Dave", "role": "Parts counter", "cell_phone": "613 555 9999"})
-    b_inactive = _add_supplier(client, name="Old Supplier")
-    client.post(f"/suppliers/{b_inactive}/deactivate")
+    old = _add_supplier(client, name="Old Supplier")
+    client.post(f"/suppliers/{old}/deactivate")
     client.get("/auth/logout")
     login(client, "viewer")   # anyone who can read suppliers can print them
 
@@ -250,23 +256,29 @@ def test_print_view_lists_suppliers_with_contacts_and_follows_filters(app, clien
     assert f"/suppliers/print?id={a}" in client.get(f"/suppliers/{a}").get_data(as_text=True)
 
     page = client.get("/suppliers/print").get_data(as_text=True)
-    assert "Supplier directory" in page and "2 suppliers" in page
-    assert "Bytown Diesel" in page and "Tire Town" in page and "Old Supplier" not in page
+    assert "Supplier directory" in page and "window.print()" in page and "sidebar" not in page
+    # Everything is on the page (for the picker); the list's default, active, starts ticked.
+    assert _printed(page) == ["Bytown Diesel", "Tire Town"]
+    assert "Old Supplier" in page
     assert "ACCT-77" in page and "Baldwin, Donaldson" in page and "Ask for Dave" in page
     assert "Dave" in page and "Parts counter" in page and "613 555 9999" in page
-    assert "window.print()" in page and "sidebar" not in page
+    # Picker: a box per supplier, grouped by category, with "No category" last.
+    assert f'class="pd-sup-box" value="{a}" checked' in page
+    assert f'class="pd-sup-box" value="{old}" >' in page
+    assert page.index("Filters <span") < page.index("No category")
 
-    # Same filters as the list.
-    page = client.get(f"/suppliers/print?category={filters}").get_data(as_text=True)
-    assert "Bytown Diesel" in page and "Tire Town" not in page and "category: Filters" in page
-    page = client.get("/suppliers/print?q=tire").get_data(as_text=True)
-    assert "Tire Town" in page and "Bytown Diesel" not in page
-    page = client.get("/suppliers/print?show=inactive").get_data(as_text=True)
-    assert "Old Supplier" in page and "Inactive" in page and "Tire Town" not in page
+    # The list's filters pick what starts ticked.
+    assert _printed(client.get(f"/suppliers/print?category={filters}").get_data(as_text=True)) == ["Bytown Diesel"]
+    assert _printed(client.get("/suppliers/print?q=tire").get_data(as_text=True)) == ["Tire Town"]
+    assert _printed(client.get("/suppliers/print?show=inactive").get_data(as_text=True)) == ["Old Supplier"]
+    # A chosen set (what the picker keeps in the address), ignoring junk.
+    assert _printed(client.get(f"/suppliers/print?ids={old},{t},x,9999").get_data(as_text=True)) == ["Old Supplier", "Tire Town"]
+    page = client.get("/suppliers/print?ids=").get_data(as_text=True)
+    assert _printed(page) == ["Bytown Diesel", "Tire Town"]   # empty ids = the default
 
-    # One supplier.
+    # One supplier, from its page.
     page = client.get(f"/suppliers/print?id={a}").get_data(as_text=True)
-    assert "<h1>Bytown Diesel</h1>" in page and "Tire Town" not in page
+    assert _printed(page) == ["Bytown Diesel"] and f'href="/suppliers/{a}"' in page
     assert client.get("/suppliers/print?id=9999").status_code == 404
 
 

@@ -20,7 +20,9 @@
 .pd-empty { color: #555; }
 
 .pd-supplier { padding: 10px 0 12px; border-bottom: 1px solid #CCC; break-inside: avoid; page-break-inside: avoid; }
-.pd-supplier:last-child { border-bottom: 0; }
+.pd-supplier:last-child, .pd-supplier.pd-last { border-bottom: 0; }
+.pd-supplier[hidden] { display: none; }
+.pd-solo h2 { display: none; }   /* one supplier: its name is the page title */
 .pd-supplier h2 { margin: 0 0 6px; font-size: 13.5pt; }
 .pd-inactive {
   font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
@@ -46,7 +48,32 @@
 .pd-notes { margin-top: 8px; }
 .pd-notes .pd-label { display: block; margin-bottom: 1px; }
 
+/* The picker: chooses what prints; never printed itself. */
+.pd-picker {
+  max-width: 8.5in; margin: 18px auto 0; background: #fff; border-radius: 10px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12); padding: 0 18px; box-sizing: border-box;
+}
+.pd-picker summary {
+  display: flex; align-items: baseline; gap: 12px; padding: 12px 0; cursor: pointer; list-style-position: inside;
+}
+.pd-picker-title { font-weight: 700; font-size: 16px; }
+.pd-picker-count { color: #555; font-size: 14px; }
+.pd-picker-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-bottom: 10px; }
+.pd-hint-dark { font-size: 13px; color: #666; }
+.pd-groups {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px;
+  padding-bottom: 16px; max-height: 50vh; overflow: auto;
+}
+.pd-group { border: 1px solid #DDE2E7; border-radius: 8px; margin: 0; padding: 4px 10px 8px; min-width: 0; }
+.pd-group legend { padding: 0 4px; }
+.pd-cat { font-weight: 700; font-size: 14px; cursor: pointer; }
+.pd-pick { display: flex; gap: 6px; align-items: baseline; font-size: 14px; padding: 3px 0; cursor: pointer; }
+.pd-pick input, .pd-cat input { width: 16px; height: 16px; margin: 0; flex: none; transform: translateY(2px); }
+.pd-pick-inactive { color: #888; }
+.pd-n { font-weight: 400; color: #888; font-size: 12px; }
+
 @media (max-width: 700px) {
+  .pd-picker { margin: 0; border-radius: 0; box-shadow: none; border-bottom: 1px solid #DDD; }
   .pd-page { margin: 0; padding: 18px 16px; box-shadow: none; }
   .pd-facts { grid-template-columns: 1fr; }
 }
