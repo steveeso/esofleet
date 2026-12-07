@@ -1,6 +1,7 @@
+import json
 import os
-from datetime import date, datetime
-from flask import Flask, render_template
+from datetime import date, datetime, timedelta
+from flask import Flask, render_template, send_from_directory, url_for
 
 from . import db
 
@@ -27,6 +28,9 @@ def create_app(test_config=None):
         DATABASE=os.path.join(app.instance_path, "fleet.sqlite"),
         # Server-side snapshots from the Backup page (admin only).
         BACKUP_DIR=os.path.join(app.instance_path, "backups"),
+        # "Keep me signed in" (phones, the shop TV): 90 days, counted from
+        # the last visit, so anyone using it weekly never has to sign in.
+        PERMANENT_SESSION_LIFETIME=timedelta(days=90),
     )
 
     if test_config:
@@ -71,6 +75,37 @@ def create_app(test_config=None):
         if delta == 1:
             return "1 day ago"
         return f"{delta} days ago"
+
+    # Home-screen app (PWA). Both public: the browser fetches them before
+    # anyone signs in. The service worker lives at the root so it covers
+    # every page, not just /static/.
+    @app.route("/manifest.webmanifest")
+    def app_manifest():
+        test = app_env == "test"
+        prefix = "/static/icons/test-" if test else "/static/icons/"
+        manifest = {
+            "name": "TestFleet Whiteboard" if test else "Whiteboard",
+            "short_name": "Test Board" if test else "Whiteboard",
+            "start_url": url_for("whiteboard.board"),
+            "scope": "/",
+            "display": "standalone",
+            "background_color": "#EEF0F2",
+            "theme_color": "#1B2430",
+            "icons": [
+                {"src": prefix + "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                {"src": prefix + "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                {"src": prefix + "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+            ],
+        }
+        resp = app.response_class(json.dumps(manifest), mimetype="application/manifest+json")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    @app.route("/sw.js")
+    def service_worker():
+        resp = send_from_directory(app.static_folder, "sw.js", mimetype="text/javascript", max_age=0)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     from .routers import auth, backup, catalog, comments, picklist, reports, dashboard, equipment, maintenance, suppliers, users, whiteboard
 

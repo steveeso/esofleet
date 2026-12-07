@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Log in · {{ app_name }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% include "_app_head.html" %}
 </head>
 <body>
   <div class="login-wrap">
@@ -30,6 +31,9 @@
           <label for="password">Password</label>
           <input type="password" id="password" name="password" required>
         </div>
+        <label class="remember-me">
+          <input type="checkbox" name="remember" value="1" checked> Keep me signed in on this device
+        </label>
         <button type="submit" class="btn btn-primary">Log in</button>
       </form>
     </div>

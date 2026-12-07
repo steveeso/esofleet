@@ -98,6 +98,10 @@ def login():
         if error is None:
             session.clear()
             session["user_id"] = user["id"]
+            # "Keep me signed in": the cookie outlives the browser closing and
+            # lasts REMEMBER_DAYS from the last visit. Unticked: until the
+            # browser closes.
+            session.permanent = bool(request.form.get("remember"))
             next_url = request.args.get("next") or url_for("dashboard.index")
             return redirect(next_url)
 

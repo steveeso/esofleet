@@ -49,6 +49,16 @@
   }
   function today() { return D.startOfDay(new Date()); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  /* Wait ms, or less if the phone gets its connection back first. */
+  var wakers = [];
+  function sleepOrOnline(ms) {
+    return new Promise(function (r) {
+      var t = setTimeout(go, ms);
+      function go() { clearTimeout(t); var i = wakers.indexOf(go); if (i >= 0) wakers.splice(i, 1); r(); }
+      wakers.push(go);
+    });
+  }
+  window.addEventListener('online', function () { wakers.slice().forEach(function (go) { go(); }); });
   function firstLine(s) { return String(s || '').split('\n')[0]; }
   function lineKey(s) { return String(s).trim().replace(/\s+/g, ' ').toLowerCase(); }
   function descLines(job) {
@@ -89,7 +99,7 @@
   }
 
   function showSaving() {
-    if (failing) { savingEl.textContent = 'No connection. Will keep trying…'; savingEl.className = 'wb-saving bad'; }
+    if (failing) { savingEl.textContent = 'No connection. Your changes are kept and will be sent. Keep this page open.'; savingEl.className = 'wb-saving bad'; }
     else if (inFlight) { savingEl.textContent = 'Saving…'; savingEl.className = 'wb-saving'; }
     else { savingEl.textContent = 'Saved'; savingEl.className = 'wb-saving ok'; }
   }
@@ -122,7 +132,7 @@
         }
         if (!row.failed) { row.failed = true; failing++; row.el.classList.add('wb-unsaved'); }
         showSaving();
-        return sleep(wait).then(function () { wait = Math.min(wait * 2, 30000); return attempt(); });
+        return sleepOrOnline(wait).then(function () { wait = Math.min(wait * 2, 30000); return attempt(); });
       });
     }
     return attempt();
@@ -175,6 +185,13 @@
   function flushAll() { rows.forEach(function (r) { flush(r); }); }
   document.addEventListener('visibilitychange', function () { if (document.hidden) flushAll(); });
   window.addEventListener('pagehide', flushAll);
+  // Changes still waiting for a connection live only in this page: ask
+  // before it's closed or reloaded.
+  window.addEventListener('beforeunload', function (e) {
+    if (!failing) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   // ---------- rows -----------------------------------------------------------
 
@@ -544,7 +561,56 @@
   });
   if (!jobMode) drawSortUi();
 
+  /* Status / mechanic filters (remembered per device, like the sort). */
+  var filters = { status: '', mech: '' };
+  try { filters = Object.assign(filters, JSON.parse(localStorage.getItem('wb-filters') || '{}')); } catch (e) { /* ignore */ }
+  var statusFilterEl = document.getElementById('wb-f-status');
+  var mechFilterEl = document.getElementById('wb-f-mech');
+  var clearFiltersEl = document.getElementById('wb-f-clear');
+
+  function option(value, text) { var o = el('option', '', text); o.value = value; return o; }
+  function drawFilterUi() {
+    if (!statusFilterEl) return;
+    statusFilterEl.textContent = '';
+    statusFilterEl.appendChild(option('', 'All statuses'));
+    st.statuses.forEach(function (s) { statusFilterEl.appendChild(option(String(s.id), s.name)); });
+    mechFilterEl.textContent = '';
+    mechFilterEl.appendChild(option('', 'All mechanics'));
+    if (st.me) mechFilterEl.appendChild(option('me', 'Mine'));
+    mechFilterEl.appendChild(option('none', 'Nobody assigned'));
+    st.users.forEach(function (u) { mechFilterEl.appendChild(option(String(u.id), u.initials + ' – ' + u.username)); });
+    // A status or person that's gone: drop that filter rather than hide everything.
+    if (filters.status && !st.statusById[filters.status]) filters.status = '';
+    if (filters.mech && !/^(me|none)$/.test(filters.mech) && !st.userById[filters.mech]) filters.mech = '';
+    statusFilterEl.value = filters.status;
+    mechFilterEl.value = filters.mech;
+    statusFilterEl.classList.toggle('wb-f-on', !!filters.status);
+    mechFilterEl.classList.toggle('wb-f-on', !!filters.mech);
+    clearFiltersEl.hidden = !(filters.status || filters.mech);
+  }
+  function setFilter(key, value) {
+    filters[key] = value;
+    try { localStorage.setItem('wb-filters', JSON.stringify(filters)); } catch (e) { /* ignore */ }
+    drawFilterUi();
+    render();
+  }
+  if (statusFilterEl) {
+    statusFilterEl.addEventListener('change', function () { setFilter('status', statusFilterEl.value); });
+    mechFilterEl.addEventListener('change', function () { setFilter('mech', mechFilterEl.value); });
+    clearFiltersEl.addEventListener('click', function () { filters.mech = ''; setFilter('status', ''); });
+  }
+  function passesFilters(row) {
+    if (row.blank || row.local) return true;   // never hide what you're typing
+    var j = row.job, ids = j.mechanic_ids || [];
+    if (filters.status && String(j.status_id) !== filters.status) return false;
+    if (filters.mech === 'none') return !ids.length;
+    if (filters.mech === 'me') return ids.indexOf(st.me) >= 0;
+    if (filters.mech) return ids.map(String).indexOf(filters.mech) >= 0;
+    return true;
+  }
+
   function matches(row, q) {
+    if (!passesFilters(row)) return false;
     if (!q || row.blank) return true;
     var j = row.job, hay = [j.unit_label, j.description];
     if (j.unit) {
@@ -564,6 +630,7 @@
       return;
     }
     var q = filterEl.value.trim().toLowerCase().replace(/^0+(?=\d)/, '');
+    var filtered = q || filters.status || filters.mech;
     var locals = rows.filter(function (r) { return r.local; });
     var rest = rows.filter(function (r) { return !r.local; }).sort(cmpRows);
     var groups = [], byKey = {};
@@ -592,7 +659,9 @@
     rowsEl.appendChild(frag);
     var real = rows.filter(function (r) { return !r.blank; }).length;
     if (!real) rowsEl.appendChild(el('div', 'wb-empty', canEdit ? 'Nothing else on the board. Start typing in the row above.' : 'Nothing on the board.'));
-    else if (shown <= rows.length - real) rowsEl.appendChild(el('div', 'wb-empty', 'Nothing matches "' + filterEl.value.trim() + '".'));
+    else if (filtered && shown <= rows.length - real) {
+      rowsEl.appendChild(el('div', 'wb-empty', q ? 'Nothing matches "' + filterEl.value.trim() + '".' : 'No jobs match these filters.'));
+    }
     rows.forEach(function (r) { if (!r.el.hidden) autosize(r.ui.desc); });
   }
 
@@ -972,8 +1041,10 @@
       if (hooks.onLoad) hooks.onLoad(data, rows[0]);
     }).catch(function (err) {
       console.error(err);
+      if (err instanceof HttpError && err.status === 401) { location.reload(); return; }
       rowsEl.textContent = '';
-      rowsEl.appendChild(el('div', 'wb-empty', "Couldn't load the board. Check the connection and reload."));
+      rowsEl.appendChild(el('div', 'wb-empty', "Can't reach the board. Trying again…"));
+      sleepOrOnline(5000).then(load);
     });
   }
 
@@ -985,6 +1056,7 @@
     st.userById = {};
     data.users.forEach(function (u) { st.userById[u.id] = u; });
     st.me = data.me;
+    drawFilterUi();
   }
 
   // ---------- live updates ---------------------------------------------------------
@@ -1001,7 +1073,7 @@
     if (popFor || inFlight) return true;
     var a = document.activeElement;
     if (a && root.contains(a) && a !== filterEl &&
-        (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox'))) return true;
+        (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && a.type !== 'checkbox'))) return true;
     if (rows.some(function (r) { return r.timer || Object.keys(r.pending).length; })) return true;
     return busyChecks.some(function (f) { return f(); });
   }

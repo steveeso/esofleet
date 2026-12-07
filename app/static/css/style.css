@@ -1090,3 +1090,6 @@ a.tag:hover { text-decoration: none; background: #E0E2EC; }
 .board-job-link { color: inherit; text-decoration: none; }
 .board-job-link:hover { text-decoration: underline; }
 .inline-form { display: contents; }
+
+.remember-me { display: flex; align-items: center; gap: 8px; margin: 4px 0 16px; font-size: 14px; color: var(--color-ink-muted); cursor: pointer; }
+.remember-me input { width: auto; flex: none; margin: 0; }

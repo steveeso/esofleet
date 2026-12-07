@@ -10,6 +10,11 @@
   <div class="wb-top">
     <h1 class="wb-title">Whiteboard</h1>
     <input type="search" class="wb-filter" id="wb-filter" placeholder="Find: unit, name, tag, text" aria-label="Find on the board" autocomplete="off">
+    <div class="wb-fs">
+      <select id="wb-f-status" class="wb-f" aria-label="Show only one status"></select>
+      <select id="wb-f-mech" class="wb-f" aria-label="Show only one mechanic's jobs"></select>
+      <button type="button" class="wb-f-clear" id="wb-f-clear" hidden>Clear</button>
+    </div>
     <span class="wb-saving" id="wb-saving" aria-live="polite"></span>
     <a class="wb-finished-link" href="{{ url_for('whiteboard.finished') }}">Finished jobs</a>
     <a class="wb-finished-link" href="{{ url_for('whiteboard.tv') }}" title="Big-screen view for the shop TV">TV view</a>

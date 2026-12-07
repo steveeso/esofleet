@@ -1,0 +1,14 @@
+{# Home-screen app (PWA): the icon opens straight to the Whiteboard. #}
+{% set icon_prefix = 'icons/test-' if app_env == 'test' else 'icons/' %}
+<link rel="manifest" href="{{ url_for('app_manifest') }}">
+<meta name="theme-color" content="#1B2430">
+<link rel="icon" type="image/png" href="{{ url_for('static', filename=icon_prefix ~ 'favicon-32.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename=icon_prefix ~ 'apple-touch-icon.png') }}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{ 'Test Board' if app_env == 'test' else 'Whiteboard' }}">
+<script>
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register("{{ url_for('service_worker') }}"); });
+  }
+</script>
