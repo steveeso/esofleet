@@ -463,6 +463,7 @@ CREATE TABLE IF NOT EXISTS wb_job_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id INTEGER NOT NULL REFERENCES wb_jobs(id) ON DELETE CASCADE,
     body TEXT NOT NULL DEFAULT '',
+    sketch TEXT,  -- hand-drawn sketch as pen strokes (JSON, see app/sketch.py); a note may be only a sketch
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     created_by TEXT,
     updated_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -481,6 +482,7 @@ CREATE INDEX IF NOT EXISTS idx_wb_job_notes_job ON wb_job_notes(job_id);
 CREATE TABLE IF NOT EXISTS wb_shop_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     body TEXT NOT NULL DEFAULT '',
+    sketch TEXT,  -- as on job notes
     struck TEXT,
     for_tag TEXT,
     expires_on TEXT,

@@ -33,6 +33,7 @@
   <div class="tv-offline" id="tv-offline" hidden>Connection lost. Retrying…</div>
 </div>
 <script src="{{ url_for('static', filename='whiteboard/dates.js') }}"></script>
+<script src="{{ url_for('static', filename='whiteboard/sketch.js') }}"></script>
 <script>
   window.TV_URLS = {
     board: "{{ url_for('whiteboard.api_board') }}",

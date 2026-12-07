@@ -112,6 +112,9 @@ def _migrate(db):
     # nobody has chosen yet, so everyone keeps the ones made from their name.
     _ensure_column(db, "users", "initials", "TEXT")
     _rewatch_user_initials(db)
+    # Sketches on job notes and shop notes. Nullable: no note has one yet.
+    _ensure_column(db, "wb_job_notes", "sketch", "TEXT")
+    _ensure_column(db, "wb_shop_notes", "sketch", "TEXT")
     # Status admin screen (stage 7): editors get it, like every new permission.
     _grant_new_permission(db, "0012_grant_whiteboard_statuses", "whiteboard.statuses")
     _ensure_board_revision_triggers(db)

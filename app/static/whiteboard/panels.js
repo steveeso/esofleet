@@ -231,13 +231,16 @@
     var done = el('button', 'wb-shop-done', 'Done');
     done.type = 'button';
     done.hidden = !canEdit;
+    var sketchBox = el('div', 'wb-note-sketch');
 
     box.appendChild(head);
+    box.appendChild(sketchBox);
     box.appendChild(view);
     box.appendChild(t);
     box.appendChild(opts);
-    n.el = box; n.t = t; n.head = head; n.view = view; n.opts = opts; n.doneBtn = done;
+    n.el = box; n.t = t; n.head = head; n.view = view; n.opts = opts; n.doneBtn = done; n.sketchBox = sketchBox;
     drawHead(n);
+    drawSketch(n);
     drawView(n);
     drawOpts(n);
 
@@ -290,7 +293,7 @@
     if (!n.editing) return;
     n.editing = false;
     n.el.classList.remove('wb-editing');
-    if (!n.t.value.trim()) {
+    if (!n.t.value.trim() && !n.data.sketch) {
       // Emptied and left: it goes, with an Undo if it had been saved.
       if (n.id) { removeNote(n, 'Note removed'); return; }
       n.pending = {};
@@ -322,12 +325,18 @@
 
   function drawView(n) {
     var isNew = n.el.classList.contains('wb-shop-new');
-    var editing = isNew || n.editing || !String(n.data.body || '').trim();
+    var editing = isNew || n.editing || (!String(n.data.body || '').trim() && !n.data.sketch);
     n.t.hidden = !editing;
     n.view.hidden = editing;
     n.view.textContent = '';
+    n.t.placeholder = isNew ? 'New shop note… (more lines make a checklist)' : (n.data.sketch ? 'Caption (optional)' : '');
     if (editing) { autosize(n.t); return; }
     var ls = lines(n), struck = n.data.struck || [];
+    if (!ls.length) {
+      // Just a drawing: offer a caption.
+      if (canEdit) n.view.appendChild(el('span', 'wb-sk-caption', '+ caption'));
+      return;
+    }
     if (ls.length === 1) {
       n.view.appendChild(el('div', 'wb-desc-one', ls[0]));
       return;
@@ -426,7 +435,7 @@
     return WB.enqueue(n, function () {
       var patch = n.pending;
       if (!Object.keys(patch).length) return;
-      if (!n.id && !String(patch.body || '').trim()) return;   // nothing written yet
+      if (!n.id && !String(patch.body || '').trim() && !patch.sketch) return;   // nothing written or drawn yet
       n.pending = {};
       return WB.withRetry(n, function () {
         return n.id ? WB.api('PATCH', noteUrl(n.id), patch) : WB.api('POST', URLS.shopNotes, patch);
@@ -457,7 +466,7 @@
 
   function finish(n) {
     disarmDone(n);
-    var title = lines(n)[0] || 'note';
+    var title = lines(n)[0] || (n.data.sketch ? 'sketch' : 'note');
     removeNote(n, 'Done: ' + (title.length > 40 ? title.slice(0, 38) + '…' : title));
   }
 
@@ -485,6 +494,7 @@
             }
           }).then(function () {
             n.t.value = n.data.body;
+            drawSketch(n);
             n.editing = false;
             n.el.classList.remove('wb-editing');
             shopList.insertBefore(n.el, next && next.parentNode === shopList ? next : null);
@@ -495,12 +505,71 @@
     });
   }
 
+  function wireDone(n) {
+    n.doneBtn.addEventListener('click', function () { armDone(n); });
+    n.doneBtn.addEventListener('blur', function () { disarmDone(n); });
+  }
+
   function ensureNew() {
     if (!canEdit || shopList.querySelector('.wb-shop-new')) return;
     var n = noteObj(null);
     shopList.insertBefore(buildNote(n, true), shopList.firstChild);
-    n.doneBtn.addEventListener('click', function () { armDone(n); });
-    n.doneBtn.addEventListener('blur', function () { disarmDone(n); });
+    wireDone(n);
+  }
+
+  // ---- sketches: a shop note can be (or include) a hand-drawn diagram ----
+
+  function drawSketch(n) {
+    n.sketchBox.textContent = '';
+    if (!n.data.sketch) return;
+    n.sketchBox.appendChild(WBSketch.thumb(n.data.sketch, function () { openSketch(n); },
+      { label: canEdit ? 'Open sketch to view or add to it' : 'Open sketch', maxW: 320, maxH: 260 }));
+  }
+
+  function openSketch(n) {
+    WBSketch.open({
+      sketch: n.data.sketch,
+      readOnly: !canEdit,
+      onChange: function (sk) {
+        n.data.sketch = sk;
+        if (sk && !n.el.parentNode) {
+          // First line drawn: it's a note now, newest at the top.
+          n.data.created_by = n.data.created_by || 'You';
+          n.data.created_at = n.data.created_at || new Date().toISOString().slice(0, 19).replace('T', ' ');
+          var fresh = shopList.querySelector('.wb-shop-new');
+          shopList.insertBefore(n.el, fresh ? fresh.nextSibling : shopList.firstChild);
+          wireDone(n);
+          drawHead(n); drawOpts(n);
+          countNotes();
+        }
+        drawSketch(n);
+        drawView(n);
+        change(n, { sketch: sk });
+      },
+      onClose: function (sk) {
+        if (!sk && !String(n.data.body || '').trim()) {
+          if (n.id) removeNote(n, 'Sketch removed');
+          else if (n.el.parentNode) { n.el.remove(); countNotes(); }
+        }
+      },
+      onDelete: function () {
+        if (n.id || Object.keys(n.pending).length) removeNote(n, 'Sketch removed');
+        else if (n.el.parentNode) { n.el.remove(); countNotes(); }
+      }
+    });
+  }
+
+  var shopSketchBtn = null;
+  if (canEdit) {
+    shopSketchBtn = el('button', 'wb-sk-add wb-shop-sketch', '✎ Sketch');
+    shopSketchBtn.type = 'button';
+    shopSketchBtn.title = 'Draw a quick diagram as a shop note';
+    shopSketchBtn.addEventListener('click', function () {
+      var n = noteObj(null);
+      buildNote(n, false);
+      openSketch(n);
+    });
+    shopList.parentNode.insertBefore(shopSketchBtn, shopList);
   }
 
   function drawShop(notes) {
@@ -509,8 +578,7 @@
     notes.forEach(function (data) {
       var n = noteObj(data);
       shopList.appendChild(buildNote(n, false));
-      n.doneBtn.addEventListener('click', function () { armDone(n); });
-      n.doneBtn.addEventListener('blur', function () { disarmDone(n); });
+      wireDone(n);
     });
     ensureNew();
     if (!notes.length && !canEdit) shopList.appendChild(el('div', 'wb-side-empty', 'No shop notes.'));
@@ -533,7 +601,7 @@
   // Live updates (board.js): wait while a note is being written or the
   // tag-out search is open; otherwise redraw both panels from the server.
   WB.addBusyCheck(function () {
-    if (picker) return true;
+    if (picker || WBSketch.isOpen()) return true;
     var a = document.activeElement;
     if (a && shopList.contains(a) && a.tagName === 'TEXTAREA') return true;
     // Mid-edit, a Done armed, or a save not yet sent.

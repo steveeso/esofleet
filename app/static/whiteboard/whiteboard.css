@@ -478,3 +478,56 @@
   .wb-fs { flex: 1 1 100%; }
   .wb-f { flex: 1 1 0; min-width: 0; max-width: none; }
 }
+
+/* ---- Sketches (sketch.js) ---------------------------------------------- */
+.wb-sk-canvas { display: block; background-color: #fff; touch-action: none; }
+.wb-sk-canvas.wb-sk-grid {
+  background-image: linear-gradient(#E6EBF0 1px, transparent 1px), linear-gradient(90deg, #E6EBF0 1px, transparent 1px);
+}
+.wb-sk-thumb {
+  display: block; width: 100%; max-width: 360px; padding: 0; margin: 4px 0; border: 1px solid var(--color-border);
+  border-radius: 10px; overflow: hidden; background: #fff; cursor: zoom-in;
+}
+div.wb-sk-thumb { cursor: default; }
+.wb-sk-thumb .wb-sk-canvas { margin: 0 auto; }
+html.wb-sk-open, html.wb-sk-open body { overflow: hidden; }
+.wb-sk {
+  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column;
+  background: #2B3542; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.wb-sk-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px;
+  background: #1B2430; color: #fff;
+}
+.wb-sk-group { display: flex; gap: 6px; align-items: center; }
+.wb-sk-btn {
+  min-width: 44px; min-height: 44px; padding: 0 12px; border: 2px solid transparent; border-radius: 10px;
+  background: #334050; color: #fff; font: inherit; font-weight: 700; font-size: 0.95rem; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.wb-sk-btn:disabled { opacity: 0.35; cursor: default; }
+.wb-sk-btn.on { border-color: #FFD25E; background: #46566A; }
+.wb-sk-done { background: var(--color-primary); padding: 0 20px; }
+.wb-sk-ink { padding: 0; background: var(--ink); border-color: #46566A; }
+.wb-sk-ink.on { border-color: #FFD25E; box-shadow: 0 0 0 2px #1B2430 inset; }
+.wb-sk-size { padding: 0; }
+.wb-sk-dot { display: block; border-radius: 50%; background: #fff; }
+.wb-sk-delete { margin-left: auto; background: transparent; border-color: #C0281B; color: #FFB4AB; }
+.wb-sk-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; }
+.wb-sk-pad { box-shadow: 0 6px 30px rgba(0,0,0,.35); border-radius: 6px; cursor: crosshair; }
+.wb-sk-pad.wb-sk-erasing { cursor: cell; }
+@media (max-width: 600px) {
+  .wb-sk-bar { gap: 6px; padding: 6px; }
+  .wb-sk-btn { min-width: 40px; min-height: 40px; padding: 0 8px; font-size: 0.85rem; }
+}
+
+/* Sketch buttons next to the note boxes. */
+.wb-sk-add {
+  min-height: 40px; padding: 0 14px; border: 1px dashed var(--color-border); border-radius: 10px;
+  background: var(--color-panel); color: var(--color-primary); font: inherit; font-weight: 700; cursor: pointer;
+}
+.wb-sk-add:hover { border-color: var(--color-primary); }
+.wb-sk-mark { color: var(--color-primary); font-weight: 700; }
+.wb-shop-sketch { margin: 0 0 8px; width: 100%; }
+.wb-sk-caption { font-size: 0.85rem; color: var(--color-ink-muted); cursor: pointer; }
+.wb-note-sketch:empty { display: none; }

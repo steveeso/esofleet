@@ -403,8 +403,10 @@
     var job = row.job, ui = row.ui;
     ui.openA.hidden = !row.id || jobMode;
     if (row.id) ui.openA.href = jobUrl(row.id);
-    ui.openA.textContent = job.note_count ? job.note_count + (job.note_count === 1 ? ' note ›' : ' notes ›') : 'Details ›';
-    ui.openA.title = job.note_count ? job.note_count + ' note' + (job.note_count === 1 ? '' : 's') + ' · open job' : 'Open job: notes, checklist, who reported it';
+    ui.openA.textContent = (job.sketch_count ? '✎ ' : '') +
+      (job.note_count ? job.note_count + (job.note_count === 1 ? ' note ›' : ' notes ›') : 'Details ›');
+    ui.openA.title = (job.note_count ? job.note_count + ' note' + (job.note_count === 1 ? '' : 's') + ' · open job' : 'Open job: notes, checklist, who reported it') +
+      (job.sketch_count ? ' · has ' + (job.sketch_count === 1 ? 'a sketch' : job.sketch_count + ' sketches') : '');
     var n = job.latest_note;
     ui.latest.textContent = n && !jobMode ? n.created_by + ' · ' + D.stamp(n.created_at) + ': ' + firstLine(n.body) : '';
     ui.foot.hidden = row.blank || (ui.openA.hidden && !ui.progress.textContent && !ui.latest.textContent);

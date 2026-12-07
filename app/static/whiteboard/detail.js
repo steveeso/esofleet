@@ -105,7 +105,8 @@
 
   var noteObjs = [];   // drawn now, for the live-update busy check
   function noteObj(data) {
-    var n = { id: data ? data.id : null, data: data || {}, pending: null, timer: null,
+    // pendingSketch: undefined = nothing to send; null = sketch wiped; else the sketch.
+    var n = { id: data ? data.id : null, data: data || {}, pending: null, pendingSketch: undefined, timer: null,
               chain: Promise.resolve(), failed: false, el: null };
     noteObjs.push(n);
     return n;
@@ -120,12 +121,16 @@
     t.readOnly = !canEdit;
     t.placeholder = isNew ? 'Add a note… (saves as you type, e.g. "Called Ford, waiting on Franz")' : '';
     t.setAttribute('aria-label', isNew ? 'New note' : 'Note');
+    var sketchBox = el('div', 'wb-note-sketch');
     box.appendChild(head);
+    box.appendChild(sketchBox);
     box.appendChild(t);
     n.el = box;
     n.t = t;
     n.head = head;
+    n.sketchBox = sketchBox;
     drawNoteHead(n);
+    drawNoteSketch(n);
 
     t.addEventListener('input', function () {
       autosize(t);
@@ -142,7 +147,7 @@
     });
     t.addEventListener('blur', function () {
       saveNote(n);
-      if (!t.value.trim() && n.id) removeNote(n);
+      if (!t.value.trim() && n.id && !n.data.sketch) removeNote(n);
       // Written in and left: add a fresh box for the next note.
       if (n.id || t.value.trim()) ensureNewNote();
     });
@@ -160,26 +165,84 @@
     }
   }
 
+  function hasPending(n) { return n.pending !== null || n.pendingSketch !== undefined; }
+
   function saveNote(n) {
     clearTimeout(n.timer);
     n.timer = null;
-    if (n.pending === null) return n.chain;
+    if (!hasPending(n)) return n.chain;
     n.chain = n.chain.then(function () {
-      var body = n.pending;
-      if (body === null) return;
-      if (!n.id && !body.trim()) { n.pending = null; return; }
+      if (!hasPending(n)) return;
+      var body = n.pending !== null ? n.pending : (n.t ? n.t.value : '');
+      var sendSketch = n.pendingSketch !== undefined, sketch = n.pendingSketch;
+      if (!n.id && !body.trim() && !sketch) { n.pending = null; n.pendingSketch = undefined; return; }
       n.pending = null;
+      n.pendingSketch = undefined;
       return WB.withRetry(n, function () {
-        var latest = n.pending !== null ? n.pending : body;
-        return n.id ? WB.api('PATCH', noteUrl(n.id), { body: latest })
-                    : WB.api('POST', URLS.notes + '/' + row.id + '/notes', { body: latest });
+        // Each attempt carries anything typed or drawn meanwhile.
+        var payload = { body: n.pending !== null ? n.pending : body };
+        if (n.pendingSketch !== undefined) payload.sketch = n.pendingSketch;
+        else if (sendSketch) payload.sketch = sketch;
+        return n.id ? WB.api('PATCH', noteUrl(n.id), payload)
+                    : WB.api('POST', URLS.notes + '/' + row.id + '/notes', payload);
       }).then(function (data) {
         n.id = data.note.id;
+        var drawn = n.data.sketch;
         n.data = data.note;
+        if (n.pendingSketch !== undefined) n.data.sketch = drawn;   // newer drawing still to send
         drawNoteHead(n);
       });
     }).catch(function (e) { console.error(e); });
     return n.chain;
+  }
+
+  // ---------- sketches -------------------------------------------------------------
+
+  function drawNoteSketch(n) {
+    n.sketchBox.textContent = '';
+    n.el.classList.toggle('wb-note-has-sketch', !!n.data.sketch);
+    if (!n.data.sketch) {
+      if (n.t) n.t.placeholder = n.el.classList.contains('wb-note-new') ? n.t.placeholder : '';
+      return;
+    }
+    n.sketchBox.appendChild(WBSketch.thumb(n.data.sketch, function () { openSketch(n); },
+      { label: canEdit ? 'Open sketch to view or add to it' : 'Open sketch' }));
+    if (n.t && canEdit) n.t.placeholder = 'Caption (optional)';
+    n.t.hidden = !canEdit && !String(n.data.body || '').trim();
+  }
+
+  function openSketch(n) {
+    WBSketch.open({
+      sketch: n.data.sketch,
+      readOnly: !canEdit,
+      onChange: function (sk) {
+        n.data.sketch = sk;
+        n.pendingSketch = sk;
+        if (sk && !n.el.parentNode) {
+          // First line drawn: the note is real now, stamped with this time.
+          n.data.created_by = n.data.created_by || 'You';
+          n.data.created_at = n.data.created_at || new Date().toISOString().slice(0, 19).replace('T', ' ');
+          notesEl.insertBefore(n.el, notesEl.querySelector('.wb-note-new'));
+          drawNoteHead(n);
+        }
+        if (n.el.parentNode) drawNoteSketch(n);
+        saveNote(n);
+      },
+      onClose: function (sk) {
+        // Wiped clean and no words: nothing left of it.
+        if (!sk && !String(n.t.value || '').trim()) {
+          if (n.id) removeNote(n);
+          else if (n.el.parentNode) n.el.remove();
+        }
+      },
+      onDelete: n.id || n.data.sketch ? function () { saveNote(n); if (n.id || hasPending(n)) removeNote(n); else n.el.remove(); } : null
+    });
+  }
+
+  function newSketch() {
+    var n = noteObj(null);
+    buildNote(n, false);
+    openSketch(n);
   }
 
   function removeNote(n) {
@@ -196,6 +259,7 @@
             n.t.value = data.note.body || body;
             var fresh = notesEl.querySelector('.wb-note-new');
             notesEl.insertBefore(n.el, fresh);
+            drawNoteSketch(n);
             autosize(n.t);
           });
       });
@@ -205,6 +269,15 @@
   function ensureNewNote() {
     if (!canEdit || notesEl.querySelector('.wb-note-new')) return;
     notesEl.appendChild(buildNote(noteObj(null), true));
+  }
+
+  // "✎ Sketch" under the notes: a hand-drawn note.
+  if (canEdit) {
+    var sketchBtn = el('button', 'wb-sk-add', '✎ Sketch');
+    sketchBtn.type = 'button';
+    sketchBtn.title = 'Draw a quick diagram as a note';
+    sketchBtn.addEventListener('click', newSketch);
+    notesEl.parentNode.insertBefore(sketchBtn, notesEl.nextSibling);
   }
 
   function drawNotes(notes) {
@@ -241,6 +314,7 @@
       var what;
       if (h.field === 'done') what = h.new_value ? 'marked it Done' : 'put it back on the board';
       else if (h.field === 'note removed') what = h.new_value ? 'restored a note' : 'removed a note';
+      else if (h.field === 'sketch') what = 'added a sketch';
       else if (h.field === 'affects_unit_status') what = h.new_value === '1' ? 'set it to put the unit in Repair Required' : 'made it info only';
       else if (!h.old_value) what = 'set ' + (FIELD_LABELS[h.field] || h.field) + ' to "' + short(h.new_value) + '"';
       else if (!h.new_value) what = 'cleared ' + (FIELD_LABELS[h.field] || h.field) + ' (was "' + short(h.old_value) + '")';
@@ -269,7 +343,7 @@
   // Live updates: someone else changed this job (or added a note) on
   // another screen. board.js only calls this when nobody here is typing.
   WB.addBusyCheck(function () {
-    return noteObjs.some(function (n) { return n.timer || n.pending !== null; });
+    return WBSketch.isOpen() || noteObjs.some(function (n) { return n.timer || hasPending(n); });
   });
   WB.hooks.onRefresh = function (data) {
     drawHeading();

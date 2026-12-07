@@ -20,10 +20,11 @@ import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, make_response, redirect, render_template, request, url_for
 
 from ..db import find_unit_by_number, get_db
 from ..initials import initials_for
+from ..sketch import clean_sketch, sketch_json
 from .auth import login_required, permission_required
 from .equipment import RETIRED, set_unit_status
 
@@ -101,7 +102,10 @@ def _jobs(db, where="j.done_at IS NULL", params=(), order="j.id", limit=None):
                    e.status AS unit_status, e.priority AS unit_priority,
                    (SELECT group_concat(tag, '|') FROM equipment_tags t WHERE t.equipment_id = j.equipment_id) AS unit_tags,
                    (SELECT COUNT(*) FROM wb_job_notes n
-                     WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.body != '') AS note_count,
+                     WHERE n.job_id = j.id AND n.deleted_at IS NULL
+                       AND (n.body != '' OR n.sketch IS NOT NULL)) AS note_count,
+                   (SELECT COUNT(*) FROM wb_job_notes n
+                     WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.sketch IS NOT NULL) AS sketch_count,
                    (SELECT n.id FROM wb_job_notes n
                      WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.body != ''
                      ORDER BY n.created_at DESC, n.id DESC LIMIT 1) AS latest_note_id
@@ -157,6 +161,7 @@ def _jobs(db, where="j.done_at IS NULL", params=(), order="j.id", limit=None):
             "vendor": r["vendor"],
             "resolution": r["resolution"],
             "note_count": r["note_count"],
+            "sketch_count": r["sketch_count"],
             "latest_note": latest.get(r["latest_note_id"]),
             "done_at": r["done_at"],
             "done_by": r["done_by"],
@@ -582,14 +587,33 @@ def open_jobs_for_unit(db, equipment_id):
 # --- job detail page ---------------------------------------------------------
 
 def _notes(db, job_id):
-    return [
+    out = [
         dict(n) for n in db.execute(
-            """SELECT id, body, created_at, created_by, updated_at, updated_by
+            """SELECT id, body, sketch, created_at, created_by, updated_at, updated_by
                FROM wb_job_notes WHERE job_id = ? AND deleted_at IS NULL
                ORDER BY created_at, id""",
             (job_id,),
         )
     ]
+    for n in out:
+        n["sketch"] = sketch_json(n["sketch"])
+    return out
+
+
+def _note_json(row):
+    n = dict(row)
+    n["sketch"] = sketch_json(n.get("sketch"))
+    return n
+
+
+def _sketch_from(data):
+    """(present, stored_value) for a request's "sketch"; aborts on junk."""
+    if "sketch" not in data:
+        return False, None
+    try:
+        return True, clean_sketch(data["sketch"])
+    except (ValueError, TypeError):
+        abort(make_response({"ok": False, "error": "That sketch couldn't be saved."}, 400))
 
 
 def _history(db, job_id, limit=60):
@@ -671,14 +695,18 @@ def api_add_note(job_id):
     nothing behind); its timestamp is when it was started."""
     db = get_db()
     _job_or_404(db, job_id)
-    body = str(_payload().get("body") or "")[:MAX_TEXT]
+    data = _payload()
+    body = str(data.get("body") or "")[:MAX_TEXT]
+    _, sketch = _sketch_from(data)
     cur = db.execute(
-        "INSERT INTO wb_job_notes (job_id, body, created_by, updated_by) VALUES (?, ?, ?, ?)",
-        (job_id, body, _username(), _username()),
+        "INSERT INTO wb_job_notes (job_id, body, sketch, created_by, updated_by) VALUES (?, ?, ?, ?, ?)",
+        (job_id, body, sketch, _username(), _username()),
     )
+    if sketch:
+        _record(db, job_id, "sketch", None, "added")
     _touch_job(db, job_id)
     db.commit()
-    return {"ok": True, "note": dict(_note_or_404(db, cur.lastrowid))}
+    return {"ok": True, "note": _note_json(_note_or_404(db, cur.lastrowid))}
 
 
 @bp.route("/api/notes/<int:note_id>", methods=("PATCH",))
@@ -686,15 +714,21 @@ def api_add_note(job_id):
 def api_update_note(note_id):
     db = get_db()
     note = _note_or_404(db, note_id)
-    body = str(_payload().get("body") or "")[:MAX_TEXT]
-    if body != note["body"]:
+    data = _payload()
+    body = str(data["body"] or "")[:MAX_TEXT] if "body" in data else note["body"]
+    has_sketch, sketch = _sketch_from(data)
+    if not has_sketch:
+        sketch = note["sketch"]
+    if body != note["body"] or sketch != note["sketch"]:
         db.execute(
-            "UPDATE wb_job_notes SET body = ?, updated_at = datetime('now'), updated_by = ? WHERE id = ?",
-            (body, _username(), note_id),
+            "UPDATE wb_job_notes SET body = ?, sketch = ?, updated_at = datetime('now'), updated_by = ? WHERE id = ?",
+            (body, sketch, _username(), note_id),
         )
+        if sketch and not note["sketch"]:
+            _record(db, note["job_id"], "sketch", None, "added")
         _touch_job(db, note["job_id"])
         db.commit()
-    return {"ok": True, "note": dict(_note_or_404(db, note_id))}
+    return {"ok": True, "note": _note_json(_note_or_404(db, note_id))}
 
 
 @bp.route("/api/notes/<int:note_id>", methods=("DELETE",))
@@ -704,7 +738,7 @@ def api_delete_note(note_id):
     note = _note_or_404(db, note_id)
     db.execute("UPDATE wb_job_notes SET deleted_at = datetime('now'), updated_by = ? WHERE id = ?",
                (_username(), note_id))
-    _record(db, note["job_id"], "note removed", note["body"], None)
+    _record(db, note["job_id"], "note removed", note["body"] or ("(sketch)" if note["sketch"] else ""), None)
     _touch_job(db, note["job_id"])
     db.commit()
     return {"ok": True}
@@ -717,10 +751,10 @@ def api_restore_note(note_id):
     db = get_db()
     note = _note_or_404(db, note_id)
     db.execute("UPDATE wb_job_notes SET deleted_at = NULL WHERE id = ?", (note_id,))
-    _record(db, note["job_id"], "note removed", None, note["body"])
+    _record(db, note["job_id"], "note removed", None, note["body"] or ("(sketch)" if note["sketch"] else ""))
     _touch_job(db, note["job_id"])
     db.commit()
-    return {"ok": True, "note": dict(_note_or_404(db, note_id))}
+    return {"ok": True, "note": _note_json(_note_or_404(db, note_id))}
 
 
 # --- finished jobs -----------------------------------------------------------
@@ -905,7 +939,7 @@ SHOP_FOR_TAGS = ["Everyone", "Day Shift", "Afternoon Shift"]
 
 def _shop_note_json(r):
     return {
-        "id": r["id"], "body": r["body"], "struck": _struck_list(r["struck"]),
+        "id": r["id"], "body": r["body"], "sketch": sketch_json(r["sketch"]), "struck": _struck_list(r["struck"]),
         "for_tag": r["for_tag"], "expires_on": r["expires_on"],
         "created_at": r["created_at"], "created_by": r["created_by"],
         "updated_at": r["updated_at"], "updated_by": r["updated_by"],
@@ -917,7 +951,8 @@ def shop_notes(db):
     """Open notes that haven't expired, newest first."""
     rows = db.execute(
         """SELECT * FROM wb_shop_notes
-           WHERE done_at IS NULL AND body != '' AND (expires_on IS NULL OR expires_on >= ?)
+           WHERE done_at IS NULL AND (body != '' OR sketch IS NOT NULL)
+             AND (expires_on IS NULL OR expires_on >= ?)
            ORDER BY created_at DESC, id DESC""",
         (date.today().isoformat(),),
     ).fetchall()
@@ -948,6 +983,9 @@ def _apply_shop_note(db, note, data):
         sets.append("for_tag = ?"); params.append(tag)
     if "expires_on" in data:
         sets.append("expires_on = ?"); params.append(_clean_iso(data["expires_on"]))
+    has_sketch, sketch = _sketch_from(data)
+    if has_sketch:
+        sets.append("sketch = ?"); params.append(sketch)
     if sets:
         db.execute(
             f"UPDATE wb_shop_notes SET {', '.join(sets)}, updated_at = datetime('now'), updated_by = ? WHERE id = ?",

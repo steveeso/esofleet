@@ -160,7 +160,7 @@
       if (n.for_tag) head.appendChild(el('span', 'tv-for', 'For ' + n.for_tag));
       box.appendChild(head);
       if (ls.length === 1) box.appendChild(el('div', 'tv-note-one', ls[0]));
-      else {
+      else if (ls.length > 1) {
         box.appendChild(el('div', 'tv-note-title', ls[0]));
         ls.slice(1).forEach(function (l) {
           var done = (n.struck || []).indexOf(lineKey(l)) >= 0;
@@ -168,6 +168,8 @@
         });
       }
       shopEl.appendChild(box);
+      // A drawing: shown as big as the side column allows.
+      if (n.sketch && window.WBSketch) box.appendChild(WBSketch.thumb(n.sketch, null, { maxW: 600, maxH: 340, minLine: 4 }));
     });
   }
 
@@ -201,6 +203,7 @@
       cd.appendChild(el('div', 'tv-more', (ls.length > SHOW ? '+' + (ls.length - SHOW) + ' more · ' : '') + doneCount + ' of ' + ls.length + ' done'));
     }
     if (j.latest_note) cd.appendChild(el('div', 'tv-note-line', j.latest_note.created_by + ': ' + lines(j.latest_note.body)[0]));
+    if (j.sketch_count) cd.appendChild(el('div', 'tv-more', '✎ ' + (j.sketch_count === 1 ? 'sketch' : j.sketch_count + ' sketches') + ' on the job'));
 
     var cs = el('div', 'tv-c tv-status');
     var s = statusById[j.status_id];
