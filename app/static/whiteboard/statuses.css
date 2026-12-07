@@ -1,0 +1,81 @@
+/* Whiteboard status admin. */
+.ws .page-header { align-items: center; }
+.ws-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; max-width: 1100px; }
+.ws-empty { color: var(--color-ink-muted); padding: 16px; }
+.ws-row {
+  display: grid; align-items: center; gap: 10px 14px;
+  grid-template-columns: auto 44px minmax(160px, 260px) minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "move swatch name look opts count remove" "confirm confirm confirm confirm confirm confirm confirm";
+  background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 12px; padding: 10px 14px;
+}
+.ws-move { grid-area: move; display: flex; flex-direction: column; gap: 2px; }
+.ws-arrow {
+  width: 40px; height: 22px; border: 1px solid var(--color-border); border-radius: 6px; background: #fff;
+  font-size: 11px; color: var(--color-ink-muted); cursor: pointer; padding: 0;
+}
+.ws-arrow:hover:not(:disabled) { color: var(--color-primary); border-color: var(--color-primary); }
+.ws-arrow:disabled { opacity: 0.3; cursor: default; }
+.ws-swatch {
+  grid-area: swatch; width: 44px; height: 44px; border-radius: 10px; cursor: pointer;
+  background: var(--chip); border: 3px solid #fff; box-shadow: 0 0 0 1px var(--color-border);
+}
+.ws-name {
+  grid-area: name; min-height: 44px; padding: 0 12px; font: inherit; font-size: 1rem; font-weight: 600;
+  border: 1px solid var(--color-border); border-radius: 10px; width: 100%; box-sizing: border-box;
+}
+.ws-name.ws-bad { border-color: var(--color-red); background: #FFF6F5; }
+.ws-look { grid-area: look; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-width: 0; }
+.ws-chip-board {
+  display: inline-block; padding: 6px 12px; border-radius: 10px; font-weight: 600; font-size: 0.9rem;
+  color: var(--chip); background: color-mix(in srgb, var(--chip) 10%, white);
+  border: 1px solid color-mix(in srgb, var(--chip) 25%, white); white-space: nowrap;
+}
+.ws-chip-tv {
+  display: inline-block; padding: 4px 10px; border-radius: 8px; font-weight: 700; font-size: 0.85rem;
+  color: #fff; background: var(--chip); white-space: nowrap;
+}
+.ws-opts { grid-area: opts; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.ws-opt { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.ws-opt input { width: auto; margin: 0; }
+.ws-count { grid-area: count; font-size: 0.85rem; color: var(--color-ink-muted); white-space: nowrap; }
+.ws-remove, .ws-cancel {
+  grid-area: remove; min-height: 40px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 10px;
+  background: #fff; color: var(--color-red); font: inherit; font-weight: 600; cursor: pointer;
+}
+.ws-remove:disabled { color: var(--color-ink-muted); opacity: 0.5; cursor: default; }
+.ws-cancel { color: var(--color-ink); }
+.ws-confirm {
+  grid-area: confirm; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 10px; background: #FFF6F5; font-size: 0.95rem;
+}
+.ws-confirm[hidden] { display: none; }
+.ws-confirm select { width: auto; max-width: 260px; min-height: 40px; padding: 0 8px; font: inherit; border: 1px solid var(--color-border); border-radius: 8px; }
+.ws-remove-go {
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--color-red); color: #fff;
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.ws-add {
+  min-height: 48px; padding: 0 20px; font-size: 1rem; font-weight: 700; border: 0; border-radius: 12px;
+  background: var(--color-primary); color: #fff; cursor: pointer;
+}
+.ws-pop {
+  position: absolute; z-index: 60; background: #fff; border: 1px solid var(--color-border); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 12px;
+}
+.ws-pop[hidden] { display: none; }
+.ws-swatches { display: grid; grid-template-columns: repeat(6, 40px); gap: 8px; margin-bottom: 10px; }
+.ws-swatch-pick { width: 40px; height: 40px; border-radius: 10px; border: 0; background: var(--chip); cursor: pointer; }
+.ws-swatch-pick.ws-picked { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+.ws-custom { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: var(--color-ink-muted); }
+.ws-custom input { width: 48px; height: 32px; padding: 0; border: 0; background: none; }
+
+/* Narrow screens: stack each status into a small card. */
+@media (max-width: 900px) {
+  .ws-row {
+    grid-template-columns: auto 44px minmax(0, 1fr);
+    grid-template-areas: "move swatch name" "look look look" "opts opts opts" "count count remove" "confirm confirm confirm";
+  }
+  .ws-remove { justify-self: end; }
+}
+/* Removal messages are a sentence long: let them wrap. */
+.ws ~ .wb-toast .wb-toast-text { white-space: normal; }

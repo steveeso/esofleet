@@ -25,7 +25,7 @@ Design rules that follow from it:
 4. **Out of Service panel** — driven by unit status, days down, sorted Critical first
 5. **TV mode** — kiosk route, auto-fit, page rotation of job rows only, fixed side column, pinned header counts
 6. **Phone view** — installable PWA opening to the board, search by unit number / Common Name / alias, big "+"
-7. **Status admin screen** — add / rename / reorder / colour statuses
+7. **Status admin screen** — add / rename / reorder / colour / remove statuses (removing moves its jobs; Undo), pick which one new jobs start at and which ask for a Parts ETA
 8. **Minimal unit-record additions** (needed by the board): Common Name + aliases, Priority (Critical/High/Standard), unit Status (In Service / In Service - Repair Required / Out of Service / Retired) + date status last changed. Full migration of existing status values is a separate task — not part of the prototype
 
 **Not in the prototype:** scribble pad, handwriting recognition, grid dashboard tie-in, service-history feed, parts/stores tie-in, PIN quick-switch, robust offline queueing beyond basic retry.

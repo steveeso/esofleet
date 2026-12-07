@@ -112,6 +112,8 @@ def _migrate(db):
     # nobody has chosen yet, so everyone keeps the ones made from their name.
     _ensure_column(db, "users", "initials", "TEXT")
     _rewatch_user_initials(db)
+    # Status admin screen (stage 7): editors get it, like every new permission.
+    _grant_new_permission(db, "0012_grant_whiteboard_statuses", "whiteboard.statuses")
     _ensure_board_revision_triggers(db)
     _refresh_warehouse_location_text(db)
 

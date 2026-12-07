@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Whiteboard statuses{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='whiteboard/whiteboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='whiteboard/statuses.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="ws" id="ws">
+  <div class="page-header">
+    <div>
+      <h1>Whiteboard statuses</h1>
+      <div class="subtitle"><a href="{{ url_for('whiteboard.board') }}">&larr; Board</a> · Changes save as you make them and show on every screen within a few seconds.</div>
+    </div>
+    <span class="wb-saving" id="ws-saving" aria-live="polite"></span>
+  </div>
+
+  <ul class="ws-list" id="ws-list"><li class="ws-empty">Loading…</li></ul>
+  <button type="button" class="ws-add" id="ws-add">+ Add a status</button>
+</div>
+
+<div class="ws-pop" id="ws-pop" hidden></div>
+<div class="wb-toast" id="wb-toast" hidden></div>
+
+<script>
+  window.WS = {
+    api: "{{ url_for('whiteboard_statuses.api_list') }}",
+    palette: {{ palette|tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='whiteboard/statuses.js') }}"></script>
+{% endblock %}

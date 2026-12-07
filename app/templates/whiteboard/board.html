@@ -18,6 +18,9 @@
     <span class="wb-saving" id="wb-saving" aria-live="polite"></span>
     <a class="wb-finished-link" href="{{ url_for('whiteboard.finished') }}">Finished jobs</a>
     <a class="wb-finished-link" href="{{ url_for('whiteboard.tv') }}" title="Big-screen view for the shop TV">TV view</a>
+    {% if 'whiteboard.statuses' in g.perms %}
+    <a class="wb-finished-link" href="{{ url_for('whiteboard_statuses.page') }}" title="Add, rename, reorder and colour statuses">Statuses</a>
+    {% endif %}
     {% if can_edit %}
     <button type="button" class="wb-add" id="wb-add" aria-label="Add a job">+ Job</button>
     {% endif %}

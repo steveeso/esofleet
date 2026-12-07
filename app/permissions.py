@@ -31,6 +31,8 @@ PERMISSIONS = [
      "Add, edit and deactivate suppliers and their contacts, and edit the supplier category list."),
     ("whiteboard.edit", "Use the Whiteboard", "Whiteboard",
      "Add, change and finish jobs on the shop Whiteboard. Without it the board is read-only (e.g. the shop TV)."),
+    ("whiteboard.statuses", "Edit Whiteboard statuses", "Whiteboard",
+     "Add, rename, reorder, colour and remove the statuses jobs can have on the Whiteboard."),
 ]
 
 ALL_KEYS = [p[0] for p in PERMISSIONS]
