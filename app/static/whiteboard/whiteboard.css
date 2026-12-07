@@ -328,3 +328,94 @@
   .wb-finished-desc { grid-area: desc; }
   .wb-finished-meta { grid-area: meta; text-align: left; }
 }
+
+/* ---- Side column: Out of Service + Shop notes ----------------------------- */
+.wb-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.wb-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; }
+.wb-side-panel {
+  background: var(--color-panel); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden;
+}
+.wb-side-title {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; cursor: pointer;
+  font-weight: 800; font-size: 0.95rem; text-transform: uppercase; letter-spacing: 0.05em; list-style: none;
+}
+.wb-side-title::-webkit-details-marker { display: none; }
+.wb-side-title::after { content: "▾"; margin-left: auto; color: var(--color-ink-muted); }
+.wb-side-panel:not([open]) .wb-side-title::after { content: "▸"; }
+.wb-oos-panel .wb-side-title { background: #FDECEC; color: #8F1D1D; }
+.wb-side-count {
+  min-width: 22px; padding: 0 7px; border-radius: 11px; text-align: center; font-size: 0.8rem;
+  background: rgba(0,0,0,.08);
+}
+.wb-side-count:empty { display: none; }
+.wb-side-body { padding: 10px 12px 12px; }
+.wb-side-empty { color: var(--color-ink-muted); padding: 8px 2px; font-size: 0.9rem; list-style: none; }
+.wb-side-add {
+  width: 100%; min-height: 44px; margin-top: 8px; font: inherit; font-weight: 700; cursor: pointer;
+  border: 1px dashed #C4CBD0; border-radius: 10px; background: #fff; color: var(--color-ink);
+}
+.wb-side-add:hover { border-color: var(--color-primary); color: var(--color-primary); }
+
+.wb-oos-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wb-oos-item {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px;
+  background: #fff; border: 1px solid var(--color-border); border-left: 5px solid var(--color-red);
+}
+.wb-oos-item.prio-critical { border-left-color: #3B2A6B; }
+.wb-oos-link { color: inherit; text-decoration: none; display: block; }
+.wb-oos-link:hover .wb-oos-top { text-decoration: underline; }
+.wb-oos-top { font-size: 1.05rem; }
+.wb-oos-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; font-size: 0.82rem; }
+.wb-oos-days { font-weight: 700; color: #8F1D1D; }
+.wb-oos-prio { padding: 0 6px; border-radius: 4px; background: #EDE7FB; color: #3B2A6B; font-weight: 700; }
+.wb-oos-chip {
+  padding: 1px 8px; border-radius: 10px; color: #fff; font-weight: 600; background: var(--chip, #6B7280);
+}
+.wb-oos-back {
+  align-self: flex-start; min-height: 40px; padding: 0 14px; font: inherit; font-size: 0.9rem; font-weight: 700;
+  cursor: pointer; border-radius: 8px; border: 1px solid var(--color-green); background: #fff; color: var(--color-green);
+}
+.wb-oos-back:hover { background: #EAF7EF; }
+.wb-oos-picker { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.wb-oos-search {
+  min-height: 44px; padding: 0 12px; font: inherit; font-size: 1rem;
+  border: 1px solid var(--color-primary); border-radius: 8px;
+}
+.wb-oos-results { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow-y: auto; }
+.wb-oos-results .wb-unit-item:disabled { opacity: 0.55; cursor: default; }
+
+.wb-shop-list { display: flex; flex-direction: column; gap: 8px; }
+.wb-shop-note { padding: 8px 10px; border-radius: 10px; background: #FFFBEA; border: 1px solid #EEE3B5; }
+.wb-shop-note.wb-shop-new { background: transparent; border: 0; padding: 0; }
+.wb-shop-new .wb-shop-body { border-style: dashed; border-color: #C4CBD0; }
+.wb-shop-head { font-size: 0.78rem; color: var(--color-ink-muted); min-height: 1em; margin-bottom: 2px; }
+.wb-shop-head strong { color: var(--color-ink); }
+.wb-shop-for {
+  display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 9px;
+  background: #E3EEF9; color: #1D4F8F; font-weight: 700;
+}
+.wb-shop-view { padding: 4px 2px; cursor: text; line-height: 1.35; min-height: 28px; }
+.wb-shop-title { font-weight: 700; margin-bottom: 3px; overflow-wrap: anywhere; }
+.wb-shop-note:not(.wb-shop-new) .wb-shop-body { background: #fff; }
+.wb-shop-opts { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.wb-shop-opts[hidden] { display: none; }
+.wb-shop-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.wb-shop-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-ink-muted); width: 40px; }
+.wb-shop-chip {
+  min-height: 34px; padding: 0 10px; font: inherit; font-size: 0.85rem; cursor: pointer;
+  border: 1px solid var(--color-border); border-radius: 17px; background: #fff; color: var(--color-ink);
+}
+.wb-shop-chip.on { background: var(--color-primary); border-color: var(--color-primary); color: #fff; font-weight: 700; }
+.wb-shop-bar { display: flex; align-items: center; gap: 8px; }
+.wb-shop-bar .wb-progress { font-size: 0.8rem; color: var(--color-ink-muted); }
+.wb-shop-done {
+  margin-left: auto; min-height: 36px; padding: 0 14px; font: inherit; font-size: 0.85rem; font-weight: 700;
+  cursor: pointer; border-radius: 8px; border: 1px solid var(--color-green); background: #fff; color: var(--color-green);
+}
+.wb-shop-note.wb-confirm .wb-shop-done { background: var(--color-green); color: #fff; }
+
+/* Narrower screens: the panels go above the board, folded. */
+@media (max-width: 1100px) {
+  .wb-layout { grid-template-columns: minmax(0, 1fr); }
+  .wb-side { order: -1; position: static; }
+}

@@ -338,3 +338,153 @@ def test_done_then_undo_both_show_in_history(client, app, units):
     client.post(f"/whiteboard/api/jobs/{job['id']}/undone")
     history = client.get(f"/whiteboard/api/jobs/{job['id']}").get_json()["history"]
     assert [(h["old_value"], h["new_value"]) for h in history if h["field"] == "done"] == [("done", None), (None, "done")]
+
+
+# --- Stage 4: Out of Service panel ---------------------------------------------
+
+def _unit_row(app, unit_id):
+    with app.app_context():
+        return dict(get_db().execute(
+            "SELECT status, status_changed_at, status_changed_by FROM equipment WHERE id = ?", (unit_id,)
+        ).fetchone())
+
+
+def test_oos_panel_lists_out_of_service_units(client, app, units):
+    login(client, "viewer")
+    oos = client.get("/whiteboard/api/board").get_json()["oos"]
+    assert [u["number"] for u in oos] == ["100"]
+    assert oos[0]["job_id"] is None
+
+
+def test_oos_panel_order_critical_first_then_longest_down(client, app, units):
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE equipment SET status='out_of_service', status_changed_at='2026-12-01 08:00:00' WHERE id=?", (units["806"],))
+        db.execute("UPDATE equipment SET status='out_of_service', status_changed_at='2026-11-01 08:00:00' WHERE id=?", (units["025"],))
+        db.execute("UPDATE equipment SET status='out_of_service', status_changed_at='2026-12-05 08:00:00', priority='Critical' WHERE id=?", (units["046"],))
+        db.commit()
+    login(client, "viewer")
+    oos = client.get("/whiteboard/api/board").get_json()["oos"]
+    # Critical first; then oldest; unit 100 has no date so it goes last.
+    assert [u["number"] for u in oos] == ["046", "025", "806", "100"]
+
+
+def test_tag_out_then_undo_restores_status_date_and_board_ownership(client, app, units):
+    login(client, "editor")
+    _create(client, equipment_id=units["806"], description="brakes")
+    before = _unit_row(app, units["806"])
+    assert before["status"] == "repair_required"
+    resp = client.post(f"/whiteboard/api/units/{units['806']}/tag-out").get_json()
+    assert resp["unit"]["status"] == "out_of_service"
+    assert "806" in [u["number"] for u in resp["oos"]]
+    entry = [u for u in resp["oos"] if u["number"] == "806"][0]
+    assert entry["job_id"] and entry["job_status"] == "Needs Diagnosis"
+    assert resp["previous"]["raised"] is True
+    # Undo: back to Repair Required with the original date, still owned by the board.
+    client.post(f"/whiteboard/api/units/{units['806']}/restore-status", json=resp["previous"])
+    assert _unit_row(app, units["806"]) == before
+    job_id = client.get("/whiteboard/api/board").get_json()["jobs"][0]["id"]
+    client.post(f"/whiteboard/api/jobs/{job_id}/done")
+    assert _status(app, units["806"]) == "active", "board still owned the status, so finishing clears it"
+
+
+def test_back_in_service_with_open_jobs_goes_to_repair_required(client, app, units):
+    login(client, "editor")
+    _create(client, equipment_id=units["806"], description="brakes")
+    client.post(f"/whiteboard/api/units/{units['806']}/tag-out")
+    resp = client.post(f"/whiteboard/api/units/{units['806']}/back-in-service").get_json()
+    assert resp["unit"]["status"] == "repair_required"
+    resp = client.post(f"/whiteboard/api/units/{units['100']}/back-in-service").get_json()
+    assert resp["unit"]["status"] == "active" and resp["oos"] == []
+    # Undo puts it back down, keeping the original "since" (none here).
+    client.post(f"/whiteboard/api/units/{units['100']}/restore-status", json=resp["previous"])
+    assert _unit_row(app, units["100"])["status"] == "out_of_service"
+
+
+def test_back_in_service_leaves_other_statuses_alone(client, app, units):
+    login(client, "editor")
+    client.post(f"/whiteboard/api/units/{units['046']}/back-in-service")
+    assert _status(app, units["046"]) == "repair_required"
+
+
+def test_cannot_tag_out_retired_or_restore_nonsense(client, app, units):
+    login(client, "editor")
+    assert client.post(f"/whiteboard/api/units/{units['096']}/tag-out").status_code == 400
+    assert _status(app, units["096"]) == "retired"
+    bad = client.post(f"/whiteboard/api/units/{units['806']}/restore-status", json={"status": "retired"})
+    assert bad.status_code == 400
+    bad = client.post(f"/whiteboard/api/units/{units['806']}/restore-status",
+                      json={"status": "active", "status_changed_at": "yesterday"})
+    assert bad.status_code == 400
+
+
+def test_viewer_cannot_tag_out(client, app, units):
+    login(client, "viewer")
+    assert client.post(f"/whiteboard/api/units/{units['806']}/tag-out").status_code == 403
+    assert client.post(f"/whiteboard/units/{units['806']}/tag-out").status_code in (302, 403)
+    assert _status(app, units["806"]) == "active"
+
+
+def test_unit_page_tag_out_buttons(client, app, units):
+    login(client, "editor")
+    page = client.get(f"/equipment/{units['806']}").get_data(as_text=True)
+    assert "Tag out of service" in page
+    resp = client.post(f"/whiteboard/units/{units['806']}/tag-out")
+    assert resp.status_code == 302
+    assert _unit_row(app, units["806"])["status_changed_by"] == "editor"
+    page = client.get(f"/equipment/{units['806']}").get_data(as_text=True)
+    assert "Back in service" in page
+    client.post(f"/whiteboard/units/{units['806']}/back-in-service")
+    assert _status(app, units["806"]) == "active"
+    page = client.get(f"/equipment/{units['096']}").get_data(as_text=True)
+    assert "Tag out of service" not in page
+
+
+# --- Stage 4: Shop notes panel ---------------------------------------------------
+
+def _shop(client):
+    return client.get("/whiteboard/api/board").get_json()["shop_notes"]
+
+
+def test_shop_note_create_edit_and_list(client, units):
+    login(client, "editor")
+    n = client.post("/whiteboard/api/shop-notes", json={"body": "Shop meeting 2pm"}).get_json()["note"]
+    assert n["created_by"] == "editor" and n["for_tag"] is None
+    client.patch(f"/whiteboard/api/shop-notes/{n['id']}", json={"for_tag": "Day  Shift", "body": "Shop meeting 3pm"})
+    notes = _shop(client)
+    assert [x["body"] for x in notes] == ["Shop meeting 3pm"] and notes[0]["for_tag"] == "Day Shift"
+    second = client.post("/whiteboard/api/shop-notes", json={"body": "Newer"}).get_json()["note"]
+    assert [x["id"] for x in _shop(client)] == [second["id"], n["id"]], "newest first"
+
+
+def test_shop_note_checklist_strikes_only_items(client, units):
+    login(client, "editor")
+    n = client.post("/whiteboard/api/shop-notes", json={"body": "Before Friday\nSweep bay 3\nOrder oil"}).get_json()["note"]
+    r = client.patch(f"/whiteboard/api/shop-notes/{n['id']}",
+                     json={"struck": ["before friday", "sweep bay 3"]}).get_json()["note"]
+    assert r["struck"] == ["sweep bay 3"], "the title line can't be struck"
+    r = client.patch(f"/whiteboard/api/shop-notes/{n['id']}", json={"body": "Before Friday\nOrder oil"}).get_json()["note"]
+    assert r["struck"] == [], "a removed line takes its tick with it"
+
+
+def test_shop_note_done_undo_and_expiry(client, app, units):
+    login(client, "editor")
+    n = client.post("/whiteboard/api/shop-notes", json={"body": "Fire drill"}).get_json()["note"]
+    client.post(f"/whiteboard/api/shop-notes/{n['id']}/done")
+    assert _shop(client) == []
+    client.post(f"/whiteboard/api/shop-notes/{n['id']}/undone")
+    assert len(_shop(client)) == 1
+    client.patch(f"/whiteboard/api/shop-notes/{n['id']}", json={"expires_on": "2020-01-01"})
+    assert _shop(client) == [], "expired notes drop off"
+    client.patch(f"/whiteboard/api/shop-notes/{n['id']}", json={"expires_on": "2999-01-01"})
+    assert len(_shop(client)) == 1
+    client.patch(f"/whiteboard/api/shop-notes/{n['id']}", json={"expires_on": None})
+    assert _shop(client)[0]["expires_on"] is None
+    empty = client.post("/whiteboard/api/shop-notes", json={"body": ""}).get_json()["note"]
+    assert empty["id"] not in [x["id"] for x in _shop(client)], "empty notes never show"
+
+
+def test_viewer_cannot_write_shop_notes(client, units):
+    login(client, "viewer")
+    assert client.post("/whiteboard/api/shop-notes", json={"body": "x"}).status_code == 403
+    assert client.get("/whiteboard/api/board").get_json()["shop_for"][0] == "Everyone"

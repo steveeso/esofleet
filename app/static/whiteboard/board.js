@@ -881,12 +881,24 @@
     });
   }
 
-  // What the job detail page (detail.js) builds on.
+  // A unit's status changed elsewhere (tagged out / back in from the side
+  // panel): show it on every job row for that unit.
+  function updateUnit(unit) {
+    rows.forEach(function (r) {
+      if (r.job.unit && r.job.unit.id === unit.id) {
+        r.job.unit.status = unit.status;
+        r.job.unit.priority = unit.priority;
+        updateRow(r);
+      }
+    });
+  }
+
+  // What the job detail page (detail.js) and side panels (panels.js) build on.
   window.WB = {
     api: api, el: el, st: st, hooks: hooks, URLS: URLS, canEdit: canEdit, TYPE_DELAY: TYPE_DELAY,
     change: change, flush: flush, enqueue: enqueue, withRetry: withRetry, showToast: showToast,
     applyServer: applyServer, updateRow: updateRow, showSaving: showSaving,
-    load: load
+    load: load, updateUnit: updateUnit
   };
 
   // Dates like "Tomorrow" and "2 days late" depend on today: refresh them.

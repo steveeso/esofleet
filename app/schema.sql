@@ -470,3 +470,25 @@ CREATE TABLE IF NOT EXISTS wb_job_notes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_wb_job_notes_job ON wb_job_notes(job_id);
+
+-- Shop notes panel: supply reminders, contacts, follow-ups, short lists
+-- ("Ventrac parts to order: turbo kit, turn signals"). One line is a plain
+-- note; more lines make the first a title and the rest strikeable items
+-- (struck: JSON list of struck item texts, as on jobs). for_tag is
+-- "Day Shift" / "Afternoon Shift" / "Everyone" / a username, or NULL.
+-- expires_on (YYYY-MM-DD): hidden from the panel after that day.
+CREATE TABLE IF NOT EXISTS wb_shop_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    body TEXT NOT NULL DEFAULT '',
+    struck TEXT,
+    for_tag TEXT,
+    expires_on TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_by TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_by TEXT,
+    done_at TEXT,
+    done_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_wb_shop_notes_open ON wb_shop_notes(done_at);

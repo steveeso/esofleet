@@ -17,13 +17,37 @@
     {% endif %}
   </div>
 
-  <div class="wb-table">
-    <div class="wb-head" aria-hidden="true">
-      <span>Unit</span><span>Job</span><span>Status</span><span>Mech</span><span>Date</span><span></span>
+  <div class="wb-layout">
+    <div class="wb-table">
+      <div class="wb-head" aria-hidden="true">
+        <span>Unit</span><span>Job</span><span>Status</span><span>Mech</span><span>Date</span><span></span>
+      </div>
+      <div class="wb-rows" id="wb-rows">
+        <div class="wb-empty">Loading…</div>
+      </div>
     </div>
-    <div class="wb-rows" id="wb-rows">
-      <div class="wb-empty">Loading…</div>
-    </div>
+
+    {# Side column on wide screens; collapsible strips above the board on phones. #}
+    <aside class="wb-side">
+      <details class="wb-side-panel wb-oos-panel" id="wb-oos" open>
+        <summary class="wb-side-title">
+          <span>Out of service</span> <span class="wb-side-count" id="wb-oos-count"></span>
+        </summary>
+        <div class="wb-side-body">
+          <ul class="wb-oos-list" id="wb-oos-list"></ul>
+          {% if can_edit %}<button type="button" class="wb-side-add" id="wb-tag-out">+ Tag out</button>{% endif %}
+        </div>
+      </details>
+
+      <details class="wb-side-panel wb-shop-panel" id="wb-shop" open>
+        <summary class="wb-side-title">
+          <span>Shop notes</span> <span class="wb-side-count" id="wb-shop-count"></span>
+        </summary>
+        <div class="wb-side-body">
+          <div class="wb-shop-list" id="wb-shop-list"></div>
+        </div>
+      </details>
+    </aside>
   </div>
 </div>
 
@@ -37,8 +61,11 @@
     units: "{{ url_for('whiteboard.api_units') }}",
     jobs: "{{ url_for('whiteboard.api_create_job') }}",
     jobPage: "{{ url_for('whiteboard.job_page', job_id=0) }}",
+    unitApi: "{{ url_for('whiteboard.api_tag_out', equipment_id=0) }}".replace(/\/0\/tag-out$/, ''),
+    shopNotes: "{{ url_for('whiteboard.api_create_shop_note') }}",
     unitPage: "{{ url_for('equipment.detail', equipment_id=0) }}"
   };
 </script>
 <script src="{{ url_for('static', filename='whiteboard/board.js') }}"></script>
+<script src="{{ url_for('static', filename='whiteboard/panels.js') }}"></script>
 {% endblock %}

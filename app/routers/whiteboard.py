@@ -20,7 +20,7 @@ import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, abort, g, render_template, request
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import find_unit_by_number, get_db
 from .auth import login_required, permission_required
@@ -340,6 +340,9 @@ def api_board():
         "statuses": [dict(s) for s in statuses(db)],
         "users": _users(db),
         "jobs": _jobs(db),
+        "oos": oos_units(db),
+        "shop_notes": shop_notes(db),
+        "shop_for": SHOP_FOR_TAGS,
         "me": g.user["id"],
         "can_edit": EDIT in g.perms,
     }
@@ -713,3 +716,250 @@ def finished():
     jobs = _jobs(db, where, params, order="j.done_at DESC, j.id DESC", limit=300)
     names = {s["id"]: s["name"] for s in statuses(db)}
     return render_template("whiteboard/finished.html", jobs=jobs, q=q, status_names=names)
+
+
+# --- Out of Service panel ----------------------------------------------------
+# Driven by the unit record: every unit whose status is Out of Service. One
+# source of truth, so the dashboard, unit pages and this panel always agree.
+
+OUT_OF_SERVICE = "out_of_service"
+RESTORABLE_STATUSES = {"active", "repair_required", "urgent_repair_required", "out_of_service"}
+
+
+def oos_units(db):
+    """Critical units first, then longest down (unknown start date last)."""
+    rows = db.execute(
+        """SELECT e.*, (SELECT group_concat(tag, '|') FROM equipment_tags t WHERE t.equipment_id = e.id) AS tags
+           FROM equipment e WHERE e.status = ?
+           ORDER BY (e.priority = 'Critical') DESC, (e.priority = 'High') DESC,
+                    e.status_changed_at IS NULL, e.status_changed_at, CAST(e.unit_number AS INTEGER)""",
+        (OUT_OF_SERVICE,),
+    ).fetchall()
+    names = {s["id"]: s for s in statuses(db)}
+    out = []
+    for r in rows:
+        unit = _unit_json(r)
+        job = db.execute(
+            "SELECT id, status_id FROM wb_jobs WHERE equipment_id = ? AND done_at IS NULL ORDER BY id LIMIT 1",
+            (r["id"],),
+        ).fetchone()
+        st = names.get(job["status_id"]) if job else None
+        unit.update({
+            "since": r["status_changed_at"],
+            "since_by": r["status_changed_by"],
+            "job_id": job["id"] if job else None,
+            "job_status": st["name"] if st else None,
+            "job_status_color": st["color"] if st else None,
+        })
+        out.append(unit)
+    return out
+
+
+def _status_snapshot(db, equipment_id):
+    row = db.execute(
+        "SELECT status, status_changed_at, status_changed_by FROM equipment WHERE id = ?", (equipment_id,)
+    ).fetchone()
+    if row is None:
+        abort(404)
+    snap = dict(row)
+    # Whether the board was holding it in Repair Required, so Undo can
+    # hand that back too.
+    snap["raised"] = db.execute(
+        "SELECT 1 FROM wb_unit_status_raised WHERE equipment_id = ?", (equipment_id,)
+    ).fetchone() is not None
+    return snap
+
+
+def tag_out(db, equipment_id):
+    """Deliberate, never prompted: mark the unit Out of Service."""
+    set_unit_status(db, equipment_id, OUT_OF_SERVICE)
+    sync_unit_status(db, equipment_id)   # the board no longer owns its status
+
+
+def back_in_service(db, equipment_id):
+    """In Service again -- or Repair Required if open jobs still say so."""
+    set_unit_status(db, equipment_id, IN_SERVICE)
+    sync_unit_status(db, equipment_id)
+
+
+def _status_response(db, equipment_id, previous):
+    db.commit()
+    return {
+        "ok": True,
+        "previous": previous,
+        "unit": _unit_json(db.execute("SELECT * FROM equipment WHERE id = ?", (equipment_id,)).fetchone()),
+        "oos": oos_units(db),
+    }
+
+
+@bp.route("/api/units/<int:equipment_id>/tag-out", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_tag_out(equipment_id):
+    db = get_db()
+    previous = _status_snapshot(db, equipment_id)
+    if previous["status"] == RETIRED:
+        return {"ok": False, "error": "That unit is retired."}, 400
+    tag_out(db, equipment_id)
+    return _status_response(db, equipment_id, previous)
+
+
+@bp.route("/api/units/<int:equipment_id>/back-in-service", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_back_in_service(equipment_id):
+    db = get_db()
+    previous = _status_snapshot(db, equipment_id)
+    if previous["status"] == OUT_OF_SERVICE:
+        back_in_service(db, equipment_id)
+    return _status_response(db, equipment_id, previous)
+
+
+@bp.route("/api/units/<int:equipment_id>/restore-status", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_restore_status(equipment_id):
+    """Undo for tag out / back in service: put back the status and the date
+    it was set, so "days down" carries on from where it was."""
+    db = get_db()
+    data = _payload()
+    status = data.get("status")
+    if status not in RESTORABLE_STATUSES:
+        abort(400)
+    changed_at = data.get("status_changed_at")
+    if changed_at is not None and not re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$", str(changed_at)):
+        abort(400)
+    _status_snapshot(db, equipment_id)
+    db.execute(
+        """UPDATE equipment SET status = ?, status_changed_at = ?, status_changed_by = ?, updated_at = datetime('now')
+           WHERE id = ?""",
+        (status, changed_at, str(data.get("status_changed_by") or "")[:MAX_LABEL] or None, equipment_id),
+    )
+    if data.get("raised") and status == REPAIR_REQUIRED:
+        db.execute("INSERT OR IGNORE INTO wb_unit_status_raised (equipment_id) VALUES (?)", (equipment_id,))
+    else:
+        db.execute("DELETE FROM wb_unit_status_raised WHERE equipment_id = ?", (equipment_id,))
+    sync_unit_status(db, equipment_id)
+    return _status_response(db, equipment_id, None)
+
+
+# From the unit's own page (plain form buttons, back to the page).
+@bp.route("/units/<int:equipment_id>/tag-out", methods=("POST",))
+@permission_required(EDIT)
+def form_tag_out(equipment_id):
+    db = get_db()
+    if _status_snapshot(db, equipment_id)["status"] != RETIRED:
+        tag_out(db, equipment_id)
+        db.commit()
+        flash("Tagged out of service.", "success")
+    return redirect(url_for("equipment.detail", equipment_id=equipment_id))
+
+
+@bp.route("/units/<int:equipment_id>/back-in-service", methods=("POST",))
+@permission_required(EDIT)
+def form_back_in_service(equipment_id):
+    db = get_db()
+    if _status_snapshot(db, equipment_id)["status"] == OUT_OF_SERVICE:
+        back_in_service(db, equipment_id)
+        db.commit()
+        flash("Back in service.", "success")
+    return redirect(url_for("equipment.detail", equipment_id=equipment_id))
+
+
+# --- Shop notes panel --------------------------------------------------------
+
+SHOP_FOR_TAGS = ["Everyone", "Day Shift", "Afternoon Shift"]
+
+
+def _shop_note_json(r):
+    return {
+        "id": r["id"], "body": r["body"], "struck": _struck_list(r["struck"]),
+        "for_tag": r["for_tag"], "expires_on": r["expires_on"],
+        "created_at": r["created_at"], "created_by": r["created_by"],
+        "updated_at": r["updated_at"], "updated_by": r["updated_by"],
+        "done_at": r["done_at"],
+    }
+
+
+def shop_notes(db):
+    """Open notes that haven't expired, newest first."""
+    rows = db.execute(
+        """SELECT * FROM wb_shop_notes
+           WHERE done_at IS NULL AND body != '' AND (expires_on IS NULL OR expires_on >= ?)
+           ORDER BY created_at DESC, id DESC""",
+        (date.today().isoformat(),),
+    ).fetchall()
+    return [_shop_note_json(r) for r in rows]
+
+
+def _shop_note_or_404(db, note_id):
+    r = db.execute("SELECT * FROM wb_shop_notes WHERE id = ?", (note_id,)).fetchone()
+    if r is None:
+        abort(404)
+    return r
+
+
+def _apply_shop_note(db, note, data):
+    body = note["body"]
+    sets, params = [], []
+    if "body" in data:
+        body = str(data["body"] or "")[:MAX_TEXT]
+        sets.append("body = ?"); params.append(body)
+    if "struck" in data or "body" in data:
+        wanted = data["struck"] if isinstance(data.get("struck"), list) else _struck_list(note["struck"])
+        # Only list items (not the title line) can be struck.
+        items = "\n".join(body.splitlines()[1:])
+        struck = _clean_struck(wanted, items)
+        sets.append("struck = ?"); params.append(json.dumps(struck) if struck else None)
+    if "for_tag" in data:
+        tag = " ".join(str(data["for_tag"] or "").split())[:MAX_LABEL] or None
+        sets.append("for_tag = ?"); params.append(tag)
+    if "expires_on" in data:
+        sets.append("expires_on = ?"); params.append(_clean_iso(data["expires_on"]))
+    if sets:
+        db.execute(
+            f"UPDATE wb_shop_notes SET {', '.join(sets)}, updated_at = datetime('now'), updated_by = ? WHERE id = ?",
+            params + [_username(), note["id"]],
+        )
+
+
+@bp.route("/api/shop-notes", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_create_shop_note():
+    """Called on the note's first character; its stamp is when it was started."""
+    db = get_db()
+    cur = db.execute(
+        "INSERT INTO wb_shop_notes (created_by, updated_by) VALUES (?, ?)", (_username(), _username())
+    )
+    _apply_shop_note(db, _shop_note_or_404(db, cur.lastrowid), _payload())
+    db.commit()
+    return {"ok": True, "note": _shop_note_json(_shop_note_or_404(db, cur.lastrowid))}
+
+
+@bp.route("/api/shop-notes/<int:note_id>", methods=("PATCH",))
+@permission_required(EDIT, json=True)
+def api_update_shop_note(note_id):
+    db = get_db()
+    _apply_shop_note(db, _shop_note_or_404(db, note_id), _payload())
+    db.commit()
+    return {"ok": True, "note": _shop_note_json(_shop_note_or_404(db, note_id))}
+
+
+@bp.route("/api/shop-notes/<int:note_id>/done", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_shop_note_done(note_id):
+    db = get_db()
+    _shop_note_or_404(db, note_id)
+    db.execute(
+        "UPDATE wb_shop_notes SET done_at = COALESCE(done_at, datetime('now')), done_by = COALESCE(done_by, ?) WHERE id = ?",
+        (_username(), note_id),
+    )
+    db.commit()
+    return {"ok": True, "note": _shop_note_json(_shop_note_or_404(db, note_id))}
+
+
+@bp.route("/api/shop-notes/<int:note_id>/undone", methods=("POST",))
+@permission_required(EDIT, json=True)
+def api_shop_note_undone(note_id):
+    db = get_db()
+    _shop_note_or_404(db, note_id)
+    db.execute("UPDATE wb_shop_notes SET done_at = NULL, done_by = NULL WHERE id = ?", (note_id,))
+    db.commit()
+    return {"ok": True, "note": _shop_note_json(_shop_note_or_404(db, note_id))}

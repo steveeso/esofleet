@@ -26,6 +26,15 @@
     <a href="{{ url_for('equipment.decode_vin_review', equipment_id=item['id']) }}" class="btn">Decode VIN</a>
     {% endif %}
     <a href="{{ url_for('reports.new', equipment=item['id']) }}" class="btn">Report a problem</a>
+    {% if can('whiteboard.edit') and item['status'] == 'out_of_service' %}
+    <form method="post" action="{{ url_for('whiteboard.form_back_in_service', equipment_id=item['id']) }}" class="inline-form">
+      <button type="submit" class="btn">Back in service</button>
+    </form>
+    {% elif can('whiteboard.edit') and item['status'] != 'retired' %}
+    <form method="post" action="{{ url_for('whiteboard.form_tag_out', equipment_id=item['id']) }}" class="inline-form">
+      <button type="submit" class="btn btn-danger">Tag out of service</button>
+    </form>
+    {% endif %}
     {% if can('equipment.edit') %}
     <a href="{{ url_for('equipment.edit', equipment_id=item['id']) }}" class="btn">Edit equipment</a>
     {% endif %}
