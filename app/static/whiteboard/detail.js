@@ -219,7 +219,7 @@
   // ---------- history ------------------------------------------------------------
 
   var FIELD_LABELS = {
-    unit: 'unit', description: 'job', status: 'status', date: 'date', mechanics: 'mechanic',
+    unit: 'unit', description: 'job', status: 'status', date: 'date', parts_eta: 'parts ETA', mechanics: 'mechanic',
     done: 'done', checklist: 'checklist', reported_by: 'reported by', reported_contact: 'contact',
     vendor: 'vendor', resolution: 'what was done', affects_unit_status: 'puts unit in Repair Required',
     'note removed': 'note'

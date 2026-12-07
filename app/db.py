@@ -102,6 +102,12 @@ def _migrate(db):
     _ensure_column(db, "wb_jobs", "reported_contact", "TEXT")
     _ensure_column(db, "wb_jobs", "vendor", "TEXT")
     _ensure_column(db, "wb_jobs", "resolution", "TEXT")
+    # Parts ETA: a status can ask for one (Waiting on Parts does). Nullable:
+    # no existing job has an ETA until someone sets it.
+    _ensure_column(db, "wb_statuses", "asks_parts_eta", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "wb_jobs", "parts_eta_text", "TEXT")
+    _ensure_column(db, "wb_jobs", "parts_eta_iso", "TEXT")
+    _flag_parts_eta_status(db)
     _refresh_warehouse_location_text(db)
 
     db.commit()
@@ -354,6 +360,16 @@ def _seed_whiteboard_statuses(db):
             "INSERT OR IGNORE INTO wb_statuses (name, color, sort_order, is_default) VALUES (?, ?, ?, ?)",
             (status, color, order, 1 if order == 0 else 0),
         )
+    _mark_migration_applied(db, name)
+
+
+def _flag_parts_eta_status(db):
+    """One-time only: "Waiting on Parts" asks for a Parts ETA. Later the
+    status admin screen decides which statuses ask."""
+    name = "0010_parts_eta_status"
+    if _migration_applied(db, name):
+        return
+    db.execute("UPDATE wb_statuses SET asks_parts_eta = 1 WHERE name = 'Waiting on Parts' COLLATE NOCASE")
     _mark_migration_applied(db, name)
 
 

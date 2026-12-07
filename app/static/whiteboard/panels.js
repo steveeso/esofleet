@@ -61,6 +61,11 @@
         var chip = el('span', 'wb-oos-chip', u.job_status);
         chip.style.setProperty('--chip', u.job_status_color || '#6B7280');
         sub.appendChild(chip);
+        if (u.parts_eta_text) {
+          var f = u.parts_eta_iso ? D.friendly(u.parts_eta_iso, D.startOfDay(new Date())) : null;
+          sub.appendChild(el('span', 'wb-oos-eta' + (f && f.overdue ? ' late' : ''),
+            'Parts ' + (f ? (f.overdue ? f.text : 'ETA ' + f.text) : u.parts_eta_text)));
+        }
       } else {
         sub.appendChild(el('span', 'wb-muted', 'no job on the board'));
       }

@@ -35,7 +35,7 @@ MAX_LABEL = 80
 # into one history row (typing autosaves every second).
 HISTORY_FOLD_SECONDS = 120
 # Only typed text is folded; taps (Done, status, ...) each get their own row.
-FOLDED_FIELDS = {"description", "resolution", "reported_by", "reported_contact", "vendor", "date"}
+FOLDED_FIELDS = {"description", "resolution", "reported_by", "reported_contact", "vendor", "date", "parts_eta"}
 
 IN_SERVICE = "active"
 REPAIR_REQUIRED = "repair_required"
@@ -153,6 +153,8 @@ def _jobs(db, where="j.done_at IS NULL", params=(), order="j.id", limit=None):
             "status_id": r["status_id"],
             "date_text": r["date_text"],
             "date_iso": r["date_iso"],
+            "parts_eta_text": r["parts_eta_text"],
+            "parts_eta_iso": r["parts_eta_iso"],
             "mechanic_ids": mechanics.get(r["id"], []),
             "affects_unit_status": bool(r["affects_unit_status"]),
             "struck": _struck_list(r["struck"]),
@@ -425,6 +427,14 @@ def _apply(db, job, data):
             sets += ["date_text = ?", "date_iso = ?"]
             params += [text, iso]
             _record(db, job_id, "date", job["date_iso"] or job["date_text"], iso or text)
+
+    if "parts_eta_text" in data or "parts_eta_iso" in data:
+        text = " ".join(str(data.get("parts_eta_text") or "").split())[:MAX_LABEL] or None
+        iso = _clean_iso(data.get("parts_eta_iso")) if text else None
+        if text != job["parts_eta_text"] or iso != job["parts_eta_iso"]:
+            sets += ["parts_eta_text = ?", "parts_eta_iso = ?"]
+            params += [text, iso]
+            _record(db, job_id, "parts_eta", job["parts_eta_iso"] or job["parts_eta_text"], iso or text)
 
     if "affects_unit_status" in data:
         new = 1 if data["affects_unit_status"] else 0
@@ -740,7 +750,8 @@ def oos_units(db):
     for r in rows:
         unit = _unit_json(r)
         job = db.execute(
-            "SELECT id, status_id FROM wb_jobs WHERE equipment_id = ? AND done_at IS NULL ORDER BY id LIMIT 1",
+            """SELECT id, status_id, parts_eta_text, parts_eta_iso FROM wb_jobs
+               WHERE equipment_id = ? AND done_at IS NULL ORDER BY id LIMIT 1""",
             (r["id"],),
         ).fetchone()
         st = names.get(job["status_id"]) if job else None
@@ -750,6 +761,9 @@ def oos_units(db):
             "job_id": job["id"] if job else None,
             "job_status": st["name"] if st else None,
             "job_status_color": st["color"] if st else None,
+            # Only while the job's status is one that asks for it.
+            "parts_eta_iso": job["parts_eta_iso"] if st and st["asks_parts_eta"] else None,
+            "parts_eta_text": job["parts_eta_text"] if st and st["asks_parts_eta"] else None,
         })
         out.append(unit)
     return out

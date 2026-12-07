@@ -212,21 +212,23 @@
     cDesc.appendChild(descView); cDesc.appendChild(desc); cDesc.appendChild(foot);
 
     var statusBtn = el('button', 'wb-chip wb-status-btn'); statusBtn.type = 'button';
+    // Parts ETA: only shows while the status asks for it (Waiting on Parts).
+    var etaBtn = el('button', 'wb-eta-btn'); etaBtn.type = 'button'; etaBtn.hidden = true;
     var mechBtn = el('button', 'wb-mech-btn'); mechBtn.type = 'button';
     var dateBtn = el('button', 'wb-date-btn'); dateBtn.type = 'button';
     var doneBtn = el('button', 'wb-done-btn', 'Done'); doneBtn.type = 'button';
     doneBtn.title = 'Finish this job (tap twice; you can undo)';
 
-    [[cUnit], [cDesc], [el('div', 'wb-c wb-c-status'), statusBtn], [el('div', 'wb-c wb-c-mech'), mechBtn],
+    [[cUnit], [cDesc], [el('div', 'wb-c wb-c-status'), statusBtn, etaBtn], [el('div', 'wb-c wb-c-mech'), mechBtn],
      [el('div', 'wb-c wb-c-date'), dateBtn], [el('div', 'wb-c wb-c-done'), doneBtn]].forEach(function (pair) {
-      if (pair[1]) pair[0].appendChild(pair[1]);
+      pair.slice(1).forEach(function (c) { pair[0].appendChild(c); });
       r.appendChild(pair[0]);
     });
 
     row.el = r;
     row.ui = { unitIn: unitIn, unitSub: unitSub, desc: desc, descView: descView, foot: foot, openA: openA,
                progress: progress, latest: latest, statusBtn: statusBtn, mechBtn: mechBtn,
-               dateBtn: dateBtn, doneBtn: doneBtn };
+               dateBtn: dateBtn, doneBtn: doneBtn, etaBtn: etaBtn };
 
     descView.addEventListener('click', function (e) {
       var tick = e.target.closest('.wb-tick');
@@ -238,7 +240,7 @@
 
     if (!canEdit) {
       unitIn.readOnly = true; desc.readOnly = true;
-      [statusBtn, mechBtn, dateBtn].forEach(function (b) { b.disabled = true; });
+      [statusBtn, mechBtn, dateBtn, etaBtn].forEach(function (b) { b.disabled = true; });
       doneBtn.hidden = true;
     }
 
@@ -274,6 +276,7 @@
     statusBtn.addEventListener('click', function () { openStatus(row); });
     mechBtn.addEventListener('click', function () { openMechanics(row); });
     dateBtn.addEventListener('click', function () { openDate(row); });
+    etaBtn.addEventListener('click', function () { openDate(row, 'parts_eta'); });
     doneBtn.addEventListener('click', function () {
       if (row.confirming) { disarmDone(row); markDone(row); return; }
       armDone(row);
@@ -416,6 +419,16 @@
     var s = st.statusById[job.status_id];
     ui.statusBtn.textContent = s ? s.name : 'Status';
     ui.statusBtn.style.setProperty('--chip', s ? s.color : '#6B7280');
+
+    var asksEta = !!(s && s.asks_parts_eta);
+    ui.etaBtn.hidden = !asksEta || (!canEdit && !job.parts_eta_text);
+    var eta = job.parts_eta_iso ? D.friendly(job.parts_eta_iso, today()) : null;
+    var late = !!(eta && eta.overdue);
+    ui.etaBtn.textContent = !job.parts_eta_text ? '+ Parts ETA'
+      : 'Parts ' + (eta ? (eta.overdue ? eta.text : 'ETA ' + eta.text) : job.parts_eta_text);
+    ui.etaBtn.classList.toggle('wb-empty-val', !job.parts_eta_text);
+    ui.etaBtn.classList.toggle('wb-eta-late', late);
+    ui.etaBtn.title = job.parts_eta_iso ? 'Parts ETA ' + job.parts_eta_iso : 'When are the parts coming?';
 
     var names = (job.mechanic_ids || []).map(function (id) { return st.userById[id]; }).filter(Boolean);
     ui.mechBtn.textContent = names.length ? names.map(function (u) { return u.initials; }).join(' ') : '+';
@@ -645,6 +658,9 @@
           closePop();
           change(row, { status_id: s.id });
           updateRow(row);
+          if (s.asks_parts_eta && !row.job.parts_eta_text) {
+            setTimeout(function () { openDate(row, 'parts_eta'); }, 0);
+          }
         });
         p.appendChild(b);
       });
@@ -673,19 +689,26 @@
     });
   }
 
-  function openDate(row) {
-    openPop(row, 'date', row.ui.dateBtn, function (p) {
+  function openDate(row, field) {
+    // field: 'date' (the job's date) or 'parts_eta'. Both are a typed text
+    // plus the date it reads as.
+    field = field || 'date';
+    var TK = field + '_text', IK = field + '_iso';
+    function patchOf(text, iso) { var o = {}; o[TK] = text; o[IK] = iso; return o; }
+    var anchor = field === 'date' ? row.ui.dateBtn : row.ui.etaBtn;
+    openPop(row, 'date', anchor, function (p) {
+      if (field === 'parts_eta') p.appendChild(el('div', 'wb-pop-title', 'When are the parts coming?'));
       var input = el('input', 'wb-date-in');
       input.type = 'text'; input.placeholder = 'Thu, tomorrow, Dec 12…'; input.autocomplete = 'off';
-      input.value = row.job.date_text || '';
+      input.value = row.job[TK] || '';
       var prev = el('div', 'wb-date-preview');
       function showPreview() {
         prev.textContent = input.value.trim() ? D.preview(input.value, today())
-          : (row.job.date_iso ? row.job.date_iso : 'No date set');
+          : (row.job[IK] ? row.job[IK] : (field === 'date' ? 'No date set' : 'No ETA yet'));
       }
       function setText(text) {
         var d = D.parse(text, today());
-        change(row, { date_text: text.trim() || null, date_iso: d ? D.iso(d) : null }, TYPE_DELAY);
+        change(row, patchOf(text.trim() || null, d ? D.iso(d) : null), TYPE_DELAY);
         updateRow(row);
       }
       input.addEventListener('input', function () { showPreview(); setText(input.value); });
@@ -697,7 +720,7 @@
       // Pushes count from the later of today and the current date, so
       // "+3 days" on a late job doesn't leave it still late.
       var base = function () {
-        var cur = row.job.date_iso && D.fromIso(row.job.date_iso), t = today();
+        var cur = row.job[IK] && D.fromIso(row.job[IK]), t = today();
         return cur && cur > t ? cur : t;
       };
       [['Today', function () { return today(); }],
@@ -709,17 +732,17 @@
         b.addEventListener('click', function () {
           var d = q[1]();
           closePop();
-          change(row, { date_text: D.longLabel(d, today()), date_iso: D.iso(d) });
+          change(row, patchOf(D.longLabel(d, today()), D.iso(d)));
           updateRow(row);
         });
         quick.appendChild(b);
       });
-      if (row.job.date_text) {
+      if (row.job[TK]) {
         var clear = el('button', 'wb-quick wb-quick-clear', 'Clear');
         clear.type = 'button';
         clear.addEventListener('click', function () {
           closePop();
-          change(row, { date_text: null, date_iso: null });
+          change(row, patchOf(null, null));
           updateRow(row);
         });
         quick.appendChild(clear);
@@ -728,10 +751,10 @@
 
       var cal = el('div', 'wb-cal');
       p.appendChild(cal);
-      var shown = D.fromIso(row.job.date_iso) || today();
+      var shown = D.fromIso(row.job[IK]) || today();
       function drawCal() {
         cal.textContent = '';
-        var selected = row.job.date_iso, t = today();
+        var selected = row.job[IK], t = today();
         var head = el('div', 'wb-cal-head');
         var prevBtn = el('button', 'wb-cal-nav', '‹'), nextBtn = el('button', 'wb-cal-nav', '›');
         prevBtn.type = nextBtn.type = 'button';
@@ -761,7 +784,7 @@
           b.addEventListener('click', (function (picked) {
             return function () {
               closePop();
-              change(row, { date_text: D.longLabel(picked, today()), date_iso: D.iso(picked) });
+              change(row, patchOf(D.longLabel(picked, today()), D.iso(picked)));
               updateRow(row);
             };
           })(d));

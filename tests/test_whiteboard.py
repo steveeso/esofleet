@@ -488,3 +488,56 @@ def test_viewer_cannot_write_shop_notes(client, units):
     login(client, "viewer")
     assert client.post("/whiteboard/api/shop-notes", json={"body": "x"}).status_code == 403
     assert client.get("/whiteboard/api/board").get_json()["shop_for"][0] == "Everyone"
+
+
+# --- Parts ETA -------------------------------------------------------------------
+
+def test_waiting_on_parts_asks_for_an_eta(client, units):
+    login(client, "editor")
+    statuses = client.get("/whiteboard/api/board").get_json()["statuses"]
+    asks = [s["name"] for s in statuses if s["asks_parts_eta"]]
+    assert asks == ["Waiting on Parts"]
+
+
+def test_parts_eta_saves_clears_and_is_in_history(client, app, units):
+    login(client, "editor")
+    job = _create(client, equipment_id=units["806"], description="brakes")
+    waiting = [s for s in client.get("/whiteboard/api/board").get_json()["statuses"] if s["asks_parts_eta"]][0]
+    r = client.patch(f"/whiteboard/api/jobs/{job['id']}",
+                     json={"status_id": waiting["id"], "parts_eta_text": "Thu Dec 10", "parts_eta_iso": "2026-12-10"}).get_json()["job"]
+    assert (r["parts_eta_text"], r["parts_eta_iso"]) == ("Thu Dec 10", "2026-12-10")
+    r = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"parts_eta_text": "next week sometime", "parts_eta_iso": None}).get_json()["job"]
+    assert r["parts_eta_iso"] is None and r["parts_eta_text"] == "next week sometime"
+    r = client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"parts_eta_text": "", "parts_eta_iso": "2026-12-10"}).get_json()["job"]
+    assert r["parts_eta_text"] is None and r["parts_eta_iso"] is None, "no text means no ETA"
+    history = client.get(f"/whiteboard/api/jobs/{job['id']}").get_json()["history"]
+    assert any(h["field"] == "parts_eta" for h in history)
+
+
+def test_oos_panel_shows_eta_only_while_waiting_on_parts(client, app, units):
+    login(client, "editor")
+    job = _create(client, equipment_id=units["806"], description="brakes")
+    statuses = client.get("/whiteboard/api/board").get_json()["statuses"]
+    waiting = [s for s in statuses if s["asks_parts_eta"]][0]
+    here = [s for s in statuses if s["name"] == "Parts Here"][0]
+    client.patch(f"/whiteboard/api/jobs/{job['id']}",
+                 json={"status_id": waiting["id"], "parts_eta_text": "Dec 10", "parts_eta_iso": "2026-12-10"})
+    oos = client.post(f"/whiteboard/api/units/{units['806']}/tag-out").get_json()["oos"]
+    assert [u["parts_eta_iso"] for u in oos if u["number"] == "806"] == ["2026-12-10"]
+    client.patch(f"/whiteboard/api/jobs/{job['id']}", json={"status_id": here["id"]})
+    oos = client.get("/whiteboard/api/board").get_json()["oos"]
+    assert [u["parts_eta_iso"] for u in oos if u["number"] == "806"] == [None]
+
+
+def test_parts_eta_flag_added_to_older_databases(tmp_path):
+    import sqlite3
+    from app import create_app
+    path = tmp_path / "old.sqlite"
+    create_app({"DATABASE": str(path), "TESTING": True})
+    con = sqlite3.connect(path)
+    con.execute("UPDATE wb_statuses SET asks_parts_eta = 0")
+    con.execute("DELETE FROM schema_migrations WHERE name = '0010_parts_eta_status'")
+    con.commit(); con.close()
+    create_app({"DATABASE": str(path), "TESTING": True})
+    con = sqlite3.connect(path)
+    assert con.execute("SELECT name FROM wb_statuses WHERE asks_parts_eta = 1").fetchall() == [("Waiting on Parts",)]

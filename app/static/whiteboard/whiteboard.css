@@ -419,3 +419,20 @@
   .wb-layout { grid-template-columns: minmax(0, 1fr); }
   .wb-side { order: -1; position: static; }
 }
+
+/* Parts ETA, under the status while a job is Waiting on Parts. */
+.wb-c-status { display: flex; flex-direction: column; gap: 4px; }
+.wb-eta-btn {
+  min-height: 34px; width: 100%; padding: 0 8px; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--color-border); border-radius: 8px; background: #fff; color: var(--color-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.wb-eta-btn[hidden] { display: none; }
+.wb-eta-btn.wb-empty-val { border-style: dashed; }
+.wb-eta-btn.wb-eta-late { border-color: var(--color-red); background: #FDECEC; color: #8F1D1D; font-weight: 800; }
+.wb-eta-btn:disabled { cursor: default; }
+.wb-pop-title { font-weight: 700; padding: 2px 4px 8px; }
+.wb-oos-eta { font-weight: 700; }
+.wb-oos-eta.late { color: var(--color-red); }
+/* The job page has no floating "+ Job" button to leave room for. */
+.wb-single .wb-rows { padding-bottom: 0; }
