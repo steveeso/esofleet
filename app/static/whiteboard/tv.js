@@ -287,11 +287,15 @@
   function showPage() {
     var shown = pinned.concat(pages[page] || []);
     rowEls.forEach(function (r) { r.hidden = shown.indexOf(r) < 0; });
-    // Same unit as the row above: don't repeat the unit.
-    var prev = null;
+    // Same unit as the row above: don't repeat the unit. Every other unit
+    // gets a shaded background so rows are easy to follow across the screen.
+    var prev = null, alt = true;
     rowEls.forEach(function (r) {
       if (r.hidden) return;
-      r.classList.toggle('tv-cont', !!prev && prev._unit === r._unit);
+      var cont = !!prev && prev._unit === r._unit;
+      if (!cont) alt = !alt;
+      r.classList.toggle('tv-cont', cont);
+      r.classList.toggle('tv-alt', alt);
       prev = r;
     });
     pageEl.textContent = '';
