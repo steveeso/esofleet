@@ -25,6 +25,11 @@
     {% if 'serial_number' in enabled_fields and can('equipment.edit') %}
     <a href="{{ url_for('equipment.decode_vin_review', equipment_id=item['id']) }}" class="btn">Decode VIN</a>
     {% endif %}
+    {% if g.user and g.user['role'] == 'admin' %}
+    {% for audit_label, audit_url in [('Fleet audit', config.FLEET_AUDIT_URL), ('Maintenance audit', config.MAINTENANCE_AUDIT_URL)] if audit_url %}
+    <a href="{{ audit_url }}#/u/{{ item['unit_number']|urlencode }}" class="btn" target="_blank" rel="noopener" title="Open this unit in the {{ audit_label|lower }} form">{{ audit_label }} ↗</a>
+    {% endfor %}
+    {% endif %}
     <a href="{{ url_for('reports.new', equipment=item['id']) }}" class="btn">Report a problem</a>
     {% if can('whiteboard.edit') and item['status'] == 'out_of_service' %}
     <form method="post" action="{{ url_for('whiteboard.form_back_in_service', equipment_id=item['id']) }}" class="inline-form">
