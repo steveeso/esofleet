@@ -33,7 +33,8 @@ def create_app(test_config=None):
         PERMANENT_SESSION_LIFETIME=timedelta(days=90),
         # Steve's phone data-entry forms for the fleet and maintenance audits
         # (Claude artifacts that save into Notion). Each opens straight to
-        # one unit when "#/u/<unit number>" is added. Shown to admins only,
+        # one unit when "#u-<unit number>" is added (only a plain #name
+        # survives a claude.ai link). Shown to admins only,
         # as buttons on a unit's page; set to "" to hide a button.
         FLEET_AUDIT_URL=os.environ.get(
             "FLEET_AUDIT_URL", "https://claude.ai/artifact/2doQKXUqmT13vSrCKU3Kcf"),

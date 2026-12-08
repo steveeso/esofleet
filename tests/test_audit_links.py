@@ -16,8 +16,8 @@ def _unit(app, unit_number="027"):
 def test_admin_sees_audit_buttons_for_the_unit(app, client):
     eid = _unit(app)
     html = login(client, "admin").get(f"/equipment/{eid}").get_data(as_text=True)
-    assert app.config["FLEET_AUDIT_URL"] + "#/u/027" in html
-    assert app.config["MAINTENANCE_AUDIT_URL"] + "#/u/027" in html
+    assert app.config["FLEET_AUDIT_URL"] + "#u-027" in html
+    assert app.config["MAINTENANCE_AUDIT_URL"] + "#u-027" in html
 
 
 def test_non_admins_do_not_see_audit_buttons(app, client):

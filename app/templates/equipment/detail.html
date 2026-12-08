@@ -27,7 +27,7 @@
     {% endif %}
     {% if g.user and g.user['role'] == 'admin' %}
     {% for audit_label, audit_url in [('Fleet audit', config.FLEET_AUDIT_URL), ('Maintenance audit', config.MAINTENANCE_AUDIT_URL)] if audit_url %}
-    <a href="{{ audit_url }}#/u/{{ item['unit_number']|urlencode }}" class="btn" target="_blank" rel="noopener" title="Open this unit in the {{ audit_label|lower }} form">{{ audit_label }} ↗</a>
+    <a href="{{ audit_url }}#u-{{ item['unit_number']|urlencode }}" class="btn" target="_blank" rel="noopener" title="Open this unit in the {{ audit_label|lower }} form">{{ audit_label }} ↗</a>
     {% endfor %}
     {% endif %}
     <a href="{{ url_for('reports.new', equipment=item['id']) }}" class="btn">Report a problem</a>
