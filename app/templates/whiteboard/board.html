@@ -21,6 +21,9 @@
     {% if 'whiteboard.statuses' in g.perms %}
     <a class="wb-finished-link" href="{{ url_for('whiteboard_statuses.page') }}" title="Add, rename, reorder and colour statuses">Statuses</a>
     {% endif %}
+    {% if 'whiteboard.snow' in g.perms %}
+    <a class="wb-finished-link" href="{{ url_for('whiteboard_snow.page') }}" title="Show or hide the snow equipment section, and choose its trucks">Snow</a>
+    {% endif %}
     {% if can_edit %}
     <button type="button" class="wb-add" id="wb-add" aria-label="Add a job">+ Job</button>
     {% endif %}
@@ -64,6 +67,17 @@
         </div>
       </details>
 
+      {# Winter only: shown while it's switched on (Snow setup page). #}
+      <details class="wb-side-panel wb-snow-panel" id="wb-snow" open hidden>
+        <summary class="wb-side-title">
+          <span>Snow equipment</span> <span class="wb-side-count" id="wb-snow-count"></span>
+        </summary>
+        <div class="wb-side-body">
+          <div class="wb-snow-list" id="wb-snow-list"></div>
+          {% if 'whiteboard.snow' in g.perms %}<a class="wb-snow-setup" href="{{ url_for('whiteboard_snow.page') }}">Choose trucks · hide for summer</a>{% endif %}
+        </div>
+      </details>
+
       <details class="wb-side-panel wb-shop-panel" id="wb-shop" open>
         <summary class="wb-side-title">
           <span>Shop notes</span> <span class="wb-side-count" id="wb-shop-count"></span>
@@ -90,6 +104,7 @@
     jobPage: "{{ url_for('whiteboard.job_page', job_id=0) }}",
     unitApi: "{{ url_for('whiteboard.api_tag_out', equipment_id=0) }}".replace(/\/0\/tag-out$/, ''),
     shopNotes: "{{ url_for('whiteboard.api_create_shop_note') }}",
+    snow: "{{ url_for('whiteboard.api_snow_gear', equipment_id=0) }}".replace(/\/0$/, ''),
     unitPage: "{{ url_for('equipment.detail', equipment_id=0) }}"
   };
 </script>

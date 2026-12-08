@@ -377,7 +377,7 @@ def _seed_whiteboard_statuses(db):
 # only the columns the board displays count (not e.g. a location edit).
 BOARD_WATCHED = {
     "wb_jobs": None, "wb_job_mechanics": None, "wb_job_notes": None, "wb_shop_notes": None,
-    "wb_statuses": None, "equipment_tags": None,
+    "wb_statuses": None, "equipment_tags": None, "wb_snow_units": None, "wb_settings": None,
     "equipment": "status, status_changed_at, common_name, priority, unit_number, year, make, model",
     "users": "username, initials",
 }

@@ -95,7 +95,7 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
 .tv-oos { flex: 0 1 auto; max-height: 55%; }
 .tv-oos { --panel-accent: #E0503F; }
 .tv-oos h2 { color: #8F1D1D; }
-.tv-shop { flex: 1 1 auto; }
+.tv-shop { flex: 1 1 0; }   /* gives up room first: OOS and snow keep their size */
 .tv-oos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .tv-oos-item { border-left: 6px solid var(--color-red); padding: 6px 12px; background: #FFF6F5; border-radius: 8px; }
 .tv-oos-item.tv-critical { border-left-color: #3B2A6B; }
@@ -147,3 +147,25 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
 .wb-sk-canvas.wb-sk-grid {
   background-image: linear-gradient(#EEF1F4 1px, transparent 1px), linear-gradient(90deg, #EEF1F4 1px, transparent 1px);
 }
+
+/* Snow equipment (winter only). */
+.tv-snow { --panel-accent: #5B9BE0; flex: 0 0 auto; }
+.tv-snow h2 { color: #1D4F8F; }
+.tv-snow-group + .tv-snow-group { margin-top: 8px; }
+.tv-snow-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.tv-snow-title { font-weight: 800; font-size: 16px; text-transform: uppercase; letter-spacing: 0.05em; color: #1D4F8F; }
+.tv-snow-key { font-size: 14px; color: var(--color-ink-muted); }
+.tv-snow-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; }
+.tv-snow-unit {
+  display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 8px; min-width: 0;
+  background: #F3F5F7; border-left: 5px solid #C9D1D9;
+}
+.tv-snow-unit.tv-snow-ready { background: #EAF2FD; border-left-color: #2563EB; }
+.tv-snow-num { font-size: 22px; font-weight: 800; min-width: 2.4em; display: flex; flex-direction: column; line-height: 1.05; }
+.tv-snow-oos { font-size: 11px; align-self: flex-start; font-weight: 800; background: var(--color-red); color: #fff; padding: 0 5px; border-radius: 4px; }
+.tv-snow-gear { display: flex; gap: 3px; flex-wrap: wrap; }
+.tv-snow-g {
+  font-size: 14px; font-weight: 700; padding: 0 5px; border-radius: 5px;
+  color: #9AA4AE; border: 1.5px dashed #C9D1D9;
+}
+.tv-snow-g.on { color: #fff; background: #2563EB; border: 1.5px solid #2563EB; }

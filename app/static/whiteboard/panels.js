@@ -598,10 +598,98 @@
     document.querySelectorAll('.wb-side-panel').forEach(function (d) { d.open = false; });
   }
 
+  // ================= Snow equipment =============================================
+  // Winter only (data.snow is null while it's switched off). Each group
+  // (Trucks, Machines) has its own ticks; one row per unit showing what's on
+  // it right now. A tap saves at once.
+
+  var snowPanel = document.getElementById('wb-snow');
+  var snowList = document.getElementById('wb-snow-list');
+  var snowCount = document.getElementById('wb-snow-count');
+  var snowSaver = { chain: Promise.resolve(), failed: false, el: snowPanel };
+  var snowPending = 0;
+
+  function snowWho(u) {
+    if (!u.updated_by) return '';
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(u.updated_at || '');
+    var when = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])) : null;
+    return 'Last changed by ' + u.updated_by + (when ? ', ' + when.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+  }
+
+  function drawSnow(snow) {
+    snowPanel.hidden = !snow;
+    if (!snow) return;
+    var groups = snow.groups || [], total = 0, ready = 0;
+    snowList.textContent = '';
+    if (!groups.length) snowList.appendChild(el('div', 'wb-side-empty', 'No units on the list yet.'));
+    groups.forEach(function (grp) {
+      var box = el('div', 'wb-snow-group');
+      box.style.setProperty('--cols', grp.gear.length);
+      var head = el('div', 'wb-snow-row wb-snow-head');
+      head.appendChild(el('span', 'wb-snow-gtitle', grp.title));
+      grp.gear.forEach(function (g) { head.appendChild(el('span', 'wb-snow-col', g.label)); });
+      box.appendChild(head);
+      grp.units.forEach(function (u) {
+        total++;
+        if (u.gear.length) ready++;
+        box.appendChild(snowRow(u, grp));
+      });
+      snowList.appendChild(box);
+    });
+    snowCount.textContent = total ? ready + '/' + total : '';
+    snowCount.title = ready + ' of ' + total + ' units have something on';
+  }
+
+  function snowRow(u, grp) {
+    var row = el('div', 'wb-snow-row');
+    row.title = snowWho(u);
+    var name = el('a', 'wb-snow-unit');
+    name.href = unitUrl(u.id);
+    name.appendChild(el('strong', '', u.number));
+    if (u.status === 'out_of_service') name.appendChild(el('span', 'wb-snow-flag oos', 'OOS'));
+    else if (u.open_jobs) name.appendChild(el('span', 'wb-snow-flag', u.open_jobs === 1 ? '1 job' : u.open_jobs + ' jobs'));
+    if (u.common_name) name.appendChild(el('span', 'wb-snow-name', u.common_name));
+    row.appendChild(name);
+    grp.gear.forEach(function (g) {
+      var on = u.gear.indexOf(g.key) >= 0;
+      var b = el('button', 'wb-snow-tick', '');
+      b.type = 'button';
+      b.setAttribute('aria-label', u.number + ' ' + g.label);
+      b.disabled = !canEdit;
+      showTick(b, on);
+      b.addEventListener('click', function () { setGear(u, g.key, u.gear.indexOf(g.key) < 0, b); });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function showTick(b, on) {
+    b.classList.toggle('on', on);
+    b.textContent = on ? '✓' : '';
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  function setGear(u, key, on, b) {
+    function apply(state) {
+      var i = u.gear.indexOf(key);
+      if (state && i < 0) u.gear.push(key);
+      if (!state && i >= 0) u.gear.splice(i, 1);
+      showTick(b, state);
+    }
+    apply(on);   // show it at once; the save follows
+    snowPending++;
+    WB.enqueue(snowSaver, function () {
+      return WB.withRetry(snowSaver, function () { return WB.api('PATCH', URLS.snow + '/' + u.id, { gear: key, on: on }); })
+        .then(function (data) { if (data.unit) { u.updated_by = data.unit.updated_by; u.updated_at = data.unit.updated_at; } })
+        .catch(function () { apply(!on); })
+        .then(function () { snowPending--; });
+    });
+  }
+
   // Live updates (board.js): wait while a note is being written or the
   // tag-out search is open; otherwise redraw both panels from the server.
   WB.addBusyCheck(function () {
-    if (picker || WBSketch.isOpen()) return true;
+    if (picker || WBSketch.isOpen() || snowPending) return true;
     var a = document.activeElement;
     if (a && shopList.contains(a) && a.tagName === 'TEXTAREA') return true;
     // Mid-edit, a Done armed, or a save not yet sent.
@@ -611,6 +699,7 @@
   WB.hooks.onRefresh = function (data) {
     users = data.users || users;
     drawOos(data.oos || []);
+    drawSnow(data.snow);
     drawShop(data.shop_notes || []);
   };
 
@@ -618,6 +707,7 @@
     forTags = data.shop_for || [];
     users = data.users || [];
     drawOos(data.oos || []);
+    drawSnow(data.snow);
     drawShop(data.shop_notes || []);
   };
   // "Down 3 days" ticks over at midnight.

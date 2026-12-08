@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Snow equipment{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='whiteboard/whiteboard.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Snow equipment</h1>
+    <div class="subtitle"><a href="{{ url_for('whiteboard.board') }}">&larr; Board</a> · The units that take plows, sanders and blowers. What each one has on is ticked on the board.</div>
+  </div>
+</div>
+
+<div class="panel ss-switch">
+  <div>
+    <div class="ss-state">
+      {% if enabled %}<span class="status active"><span class="dot"></span>Showing on the board</span>
+      {% else %}<span class="status neutral"><span class="dot"></span>Hidden (summer)</span>{% endif %}
+    </div>
+    <div class="ss-hint">Hiding it keeps the list and what's ticked for next winter.</div>
+  </div>
+  <form method="post" action="{{ url_for('whiteboard_snow.switch') }}">
+    <input type="hidden" name="on" value="{{ '0' if enabled else '1' }}">
+    <button type="submit" class="btn {{ '' if enabled else 'btn-primary' }}">{{ 'Hide for summer' if enabled else 'Show on the board' }}</button>
+  </form>
+</div>
+
+{% for grp in groups %}
+<h2 class="section-title ss-title">{{ grp.title }} ({{ grp.units|length }}) <span class="ss-takes">{{ grp.labels.values()|join(' · ') }}</span></h2>
+<div class="panel">
+  <form method="post" action="{{ url_for('whiteboard_snow.add') }}" class="ss-add">
+    <input type="hidden" name="kind" value="{{ grp.kind }}">
+    <label for="ss-units-{{ grp.kind }}">Add {{ grp.title|lower }} by unit number</label>
+    <div class="ss-add-row">
+      <input type="text" id="ss-units-{{ grp.kind }}" name="units" placeholder="e.g. {{ '046, 047, 051' if grp.kind == 'truck' else '084, 207, 214' }}" autocomplete="off">
+      <button type="submit" class="btn btn-primary">Add</button>
+    </div>
+  </form>
+
+  {% if grp.units %}
+  <ul class="ss-list">
+    {% for u in grp.units %}
+    <li class="ss-row">
+      <span class="ss-unit">{{ u.number }}</span>
+      <span class="ss-name">{{ u.common_name or u.ymm }}</span>
+      <span class="ss-gear">{{ u.gear_labels|join(', ') if u.gear_labels else 'Nothing on' }}</span>
+      <form method="post" action="{{ url_for('whiteboard_snow.remove', equipment_id=u.id) }}">
+        <button type="submit" class="btn btn-sm" aria-label="Take {{ u.number }} off the snow list">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state"><h3>None yet</h3></div>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

@@ -33,6 +33,8 @@ PERMISSIONS = [
      "Add, change and finish jobs on the shop Whiteboard. Without it the board is read-only (e.g. the shop TV)."),
     ("whiteboard.statuses", "Edit Whiteboard statuses", "Whiteboard",
      "Add, rename, reorder, colour and remove the statuses jobs can have on the Whiteboard."),
+    ("whiteboard.snow", "Set up the snow equipment section", "Whiteboard",
+     "Turn the Whiteboard's snow equipment section on for winter and off for summer, and choose which trucks are on it."),
 ]
 
 ALL_KEYS = [p[0] for p in PERMISSIONS]
@@ -42,7 +44,8 @@ PERMISSION_LABELS = {p[0]: p[1] for p in PERMISSIONS}
 # so existing editors behave exactly as before this system existed.
 BUILTIN_ROLES = {
     "admin": ("Full access, including managing users and roles.", list(ALL_KEYS)),
-    "editor": ("Can add and change everything.", list(ALL_KEYS)),
+    # Snow section setup is left to admins (and anyone they grant it to).
+    "editor": ("Can add and change everything.", [k for k in ALL_KEYS if k != "whiteboard.snow"]),
     "viewer": ("Read-only.", []),
     "mechanic": ("Uses the shop Whiteboard; everything else read-only.", ["whiteboard.edit"]),
 }

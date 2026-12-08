@@ -355,6 +355,8 @@ def api_board():
         "oos": oos_units(db),
         "shop_notes": shop_notes(db),
         "shop_for": SHOP_FOR_TAGS,
+        "snow": snow_panel(db),
+        "can_set_up_snow": "whiteboard.snow" in g.perms,
         "rev": rev,
         "me": g.user["id"],
         "can_edit": EDIT in g.perms,
@@ -1036,3 +1038,103 @@ def api_shop_note_undone(note_id):
     db.execute("UPDATE wb_shop_notes SET done_at = NULL, done_by = NULL WHERE id = ?", (note_id,))
     db.commit()
     return {"ok": True, "note": _shop_note_json(_shop_note_or_404(db, note_id))}
+
+
+# --- snow equipment ------------------------------------------------------------
+# Units that get plows, sanders and blowers put on and taken off through the
+# winter. Anyone who can use the board ticks what's on each one; which units
+# are listed, and whether the section shows at all, is set on the Snow
+# equipment page (whiteboard_snow.py) by whoever has "whiteboard.snow".
+
+# kind: (group heading, [(gear key, label), ...]). Order is display order.
+SNOW_KINDS = {
+    "truck": ("Trucks", [("front_plow", "Front plow"), ("belly_plow", "Belly plow"), ("sander", "Sander")]),
+    "machine": ("Machines", [("plow", "Plow"), ("blower", "Blower")]),
+}
+SNOW_SETTING = "snow_panel"
+
+
+def setting(db, key, default=None):
+    row = db.execute("SELECT value FROM wb_settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else default
+
+
+def snow_enabled(db):
+    return setting(db, SNOW_SETTING, "0") == "1"
+
+
+def _gear_list(raw, kind):
+    keys = {k for k, _ in SNOW_KINDS.get(kind, SNOW_KINDS["truck"])[1]}
+    try:
+        val = json.loads(raw or "[]")
+    except ValueError:
+        return []
+    return [k for k in val if k in keys] if isinstance(val, list) else []
+
+
+def snow_units(db):
+    rows = db.execute(
+        """SELECT e.*, s.kind, s.gear, s.updated_at AS gear_updated_at, s.updated_by AS gear_updated_by,
+                  (SELECT COUNT(*) FROM wb_jobs j WHERE j.equipment_id = e.id AND j.done_at IS NULL) AS open_jobs
+           FROM wb_snow_units s JOIN equipment e ON e.id = s.equipment_id
+           ORDER BY CAST(e.unit_number AS INTEGER), e.unit_number"""
+    ).fetchall()
+    out = []
+    for r in rows:
+        kind = r["kind"] if r["kind"] in SNOW_KINDS else "truck"
+        unit = _unit_json(r)
+        unit.update({
+            "kind": kind,
+            "gear": _gear_list(r["gear"], kind),
+            "updated_at": r["gear_updated_at"],
+            "updated_by": r["gear_updated_by"],
+            "open_jobs": r["open_jobs"],
+        })
+        out.append(unit)
+    return out
+
+
+def snow_groups(db):
+    """[{kind, title, gear: [{key, label}], units: [...]}, ...]; groups with no units left out."""
+    units = snow_units(db)
+    out = []
+    for kind, (title, gear) in SNOW_KINDS.items():
+        mine = [u for u in units if u["kind"] == kind]
+        if mine:
+            out.append({"kind": kind, "title": title,
+                        "gear": [{"key": k, "label": label} for k, label in gear], "units": mine})
+    return out
+
+
+def snow_panel(db):
+    """None while the section is switched off (summer)."""
+    return {"groups": snow_groups(db)} if snow_enabled(db) else None
+
+
+@bp.route("/api/snow/<int:equipment_id>", methods=("PATCH",))
+@permission_required(EDIT, json=True)
+def api_snow_gear(equipment_id):
+    """Tick or untick one thing on a unit: {"gear": "sander", "on": true}."""
+    db = get_db()
+    row = db.execute("SELECT * FROM wb_snow_units WHERE equipment_id = ?", (equipment_id,)).fetchone()
+    if row is None:
+        abort(404)
+    data = request.get_json(silent=True) or {}
+    kind = row["kind"] if row["kind"] in SNOW_KINDS else "truck"
+    keys = [k for k, _ in SNOW_KINDS[kind][1]]
+    key = data.get("gear")
+    if key not in keys:
+        return {"error": "That isn't something this unit takes."}, 400
+    gear = set(_gear_list(row["gear"], kind))
+    if data.get("on"):
+        gear.add(key)
+    else:
+        gear.discard(key)
+    db.execute(
+        """UPDATE wb_snow_units SET gear = ?, updated_at = datetime('now'), updated_by = ?
+           WHERE equipment_id = ?""",
+        (json.dumps([k for k in keys if k in gear]), _username(), equipment_id),
+    )
+    db.commit()
+    unit = next((u for u in snow_units(db) if u["id"] == equipment_id), None)
+    return {"ok": True, "unit": unit}

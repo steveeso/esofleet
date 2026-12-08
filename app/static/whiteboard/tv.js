@@ -18,6 +18,8 @@
   var oosEl = document.getElementById('tv-oos');
   var oosCountEl = document.getElementById('tv-oos-count');
   var shopEl = document.getElementById('tv-shop');
+  var snowPanel = document.getElementById('tv-snow-panel');
+  var snowEl = document.getElementById('tv-snow');
   var offlineEl = document.getElementById('tv-offline');
 
   // Sizes for a 42" 1080p TV read from 15-20 ft: below ~36px the job text
@@ -150,6 +152,8 @@
       oosEl.appendChild(li);
     });
 
+    drawSnow();
+
     shopEl.textContent = '';
     if (!data.shop_notes.length) shopEl.appendChild(el('div', 'tv-muted', 'No shop notes.'));
     data.shop_notes.forEach(function (n) {
@@ -170,6 +174,40 @@
       shopEl.appendChild(box);
       // A drawing: shown as big as the side column allows.
       if (n.sketch && window.WBSketch) box.appendChild(WBSketch.thumb(n.sketch, null, { maxW: 600, maxH: 340, minLine: 4 }));
+    });
+  }
+
+  // Snow equipment (winter only): each unit with what's on it, lit up.
+  // Short letters with a key under the group title keep it to a glance.
+  function drawSnow() {
+    snowPanel.hidden = !data.snow;
+    snowEl.textContent = '';
+    if (!data.snow) return;
+    var groups = data.snow.groups || [];
+    if (!groups.length) snowEl.appendChild(el('div', 'tv-muted', 'No units listed.'));
+    groups.forEach(function (grp) {
+      var g = el('div', 'tv-snow-group');
+      var head = el('div', 'tv-snow-head');
+      head.appendChild(el('span', 'tv-snow-title', grp.title));
+      head.appendChild(el('span', 'tv-snow-key', grp.gear.map(function (x) { return x.label; }).join(' · ')));
+      g.appendChild(head);
+      var grid = el('div', 'tv-snow-grid');
+      grp.units.forEach(function (u) {
+        var cell = el('div', 'tv-snow-unit' + (u.gear.length ? ' tv-snow-ready' : ''));
+        var num = el('span', 'tv-snow-num', u.number);
+        if (u.status === 'out_of_service') num.appendChild(el('span', 'tv-snow-oos', 'OOS'));
+        cell.appendChild(num);
+        var gear = el('span', 'tv-snow-gear');
+        grp.gear.forEach(function (x) {
+          var on = u.gear.indexOf(x.key) >= 0;
+          var b = el('span', 'tv-snow-g' + (on ? ' on' : ''), x.label.split(' ')[0]);
+          gear.appendChild(b);
+        });
+        cell.appendChild(gear);
+        grid.appendChild(cell);
+      });
+      g.appendChild(grid);
+      snowEl.appendChild(g);
     });
   }
 

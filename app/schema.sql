@@ -496,6 +496,26 @@ CREATE TABLE IF NOT EXISTS wb_shop_notes (
 
 CREATE INDEX IF NOT EXISTS idx_wb_shop_notes_open ON wb_shop_notes(done_at);
 
+-- Snow equipment panel: the units that get plows, sanders and blowers put
+-- on and taken off through the winter, and what each has on right now.
+-- kind picks the group and its ticks (SNOW_KINDS in routers/whiteboard.py):
+-- 'truck' = front plow / belly plow / sander, 'machine' = plow / blower.
+-- gear is a JSON list of the ticked ones, e.g. ["front_plow","sander"].
+-- Which units are listed is set on the Snow equipment admin page.
+CREATE TABLE IF NOT EXISTS wb_snow_units (
+    equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'truck',
+    gear TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT,
+    updated_by TEXT
+);
+
+-- Small board-wide switches, e.g. snow_panel = '1' while it's winter.
+CREATE TABLE IF NOT EXISTS wb_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT
+);
+
 -- Whiteboard live updates (stage 5): one number that goes up whenever
 -- anything the board shows changes. Screens check it every few seconds and
 -- only reload the board when it moved. Bumped by triggers (see db.py), so

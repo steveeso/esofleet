@@ -531,3 +531,43 @@ html.wb-sk-open, html.wb-sk-open body { overflow: hidden; }
 .wb-shop-sketch { margin: 0 0 8px; width: 100%; }
 .wb-sk-caption { font-size: 0.85rem; color: var(--color-ink-muted); cursor: pointer; }
 .wb-note-sketch:empty { display: none; }
+
+/* Snow equipment setup page (whiteboard/snow.html). */
+.ss-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 16px 20px; }
+.ss-hint { font-size: 13px; color: var(--color-ink-muted); margin-top: 4px; }
+.ss-title { margin-top: 24px; }
+.ss-add { padding: 16px 20px; border-bottom: 1px solid var(--color-border); }
+.ss-add label { display: block; font-weight: 600; margin-bottom: 6px; }
+.ss-add-row { display: flex; gap: 8px; }
+.ss-add-row input { flex: 1; min-width: 0; max-width: 360px; }
+.ss-list { list-style: none; margin: 0; padding: 0; }
+.ss-row { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid var(--color-border); }
+.ss-row:last-child { border-bottom: 0; }
+.ss-unit { font-weight: 800; min-width: 48px; }
+.ss-name { flex: 1; color: var(--color-ink-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-gear { font-size: 13px; color: var(--color-ink-muted); }
+.ss-takes { font-size: 13px; font-weight: 400; color: var(--color-ink-muted); margin-left: 8px; }
+
+/* Snow equipment panel (winter only). */
+.wb-snow-panel .wb-side-title { background: #E6F0FA; color: #1D4F8F; }
+.wb-snow-group + .wb-snow-group { margin-top: 12px; }
+.wb-snow-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--cols, 3), 52px); gap: 4px;
+  align-items: center; padding: 3px 0; border-top: 1px solid #EEF1F3;
+}
+.wb-snow-head { border-top: 0; align-items: end; padding-bottom: 2px; }
+.wb-snow-gtitle { font-weight: 800; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; color: #1D4F8F; }
+.wb-snow-col { font-size: 0.7rem; line-height: 1.1; text-align: center; color: var(--color-ink-muted); font-weight: 600; }
+.wb-snow-unit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; color: inherit; text-decoration: none; min-width: 0; }
+.wb-snow-unit:hover strong { text-decoration: underline; }
+.wb-snow-unit strong { font-size: 1.02rem; }
+.wb-snow-name { font-size: 0.78rem; color: var(--color-ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wb-snow-flag { font-size: 0.68rem; font-weight: 800; padding: 0 5px; border-radius: 4px; background: #FFF1D6; color: #8A5300; }
+.wb-snow-flag.oos { background: var(--color-red); color: #fff; }
+.wb-snow-tick {
+  height: 40px; font: inherit; font-size: 1.3rem; font-weight: 800; cursor: pointer; border-radius: 8px;
+  border: 1.5px solid #C4CBD0; background: #fff; color: #fff;
+}
+.wb-snow-tick.on { background: #2563EB; border-color: #2563EB; }
+.wb-snow-tick:disabled { cursor: default; }
+.wb-snow-setup { display: block; margin-top: 10px; font-size: 0.82rem; text-align: center; }
