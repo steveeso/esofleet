@@ -11,7 +11,7 @@
    writing in. It isn't created on the server until it has something in
    it, and once it has and you move on, a fresh empty row appears above.
 
-   Done takes two taps ("Done" -> "Done?") and still offers Undo: a single
+   Complete takes two taps ("Complete" -> "Complete?") and still offers Undo: a single
    tap proved too easy to hit by accident. */
 (function () {
   'use strict';
@@ -233,7 +233,7 @@
     var etaBtn = el('button', 'wb-eta-btn'); etaBtn.type = 'button'; etaBtn.hidden = true;
     var mechBtn = el('button', 'wb-mech-btn'); mechBtn.type = 'button';
     var dateBtn = el('button', 'wb-date-btn'); dateBtn.type = 'button';
-    var doneBtn = el('button', 'wb-done-btn', 'Done'); doneBtn.type = 'button';
+    var doneBtn = el('button', 'wb-done-btn', 'Complete'); doneBtn.type = 'button';
     doneBtn.title = 'Finish this job (tap twice; you can undo)';
 
     [[cUnit], [cDesc], [el('div', 'wb-c wb-c-status'), statusBtn, etaBtn], [el('div', 'wb-c wb-c-mech'), mechBtn],
@@ -329,7 +329,7 @@
   function armDone(row) {
     row.confirming = true;
     row.el.classList.add('wb-confirm');
-    row.ui.doneBtn.textContent = 'Done?';
+    row.ui.doneBtn.textContent = 'Complete?';
     clearTimeout(row.confirmTimer);
     row.confirmTimer = setTimeout(function () { disarmDone(row); }, 4000);
   }
@@ -339,7 +339,7 @@
     row.confirming = false;
     clearTimeout(row.confirmTimer);
     row.el.classList.remove('wb-confirm');
-    row.ui.doneBtn.textContent = 'Done';
+    row.ui.doneBtn.textContent = 'Complete';
   }
 
   function editDesc(row) {
@@ -731,7 +731,7 @@
       return withRetry(row, function () { return api('POST', URLS.jobs + '/' + row.id + '/done'); });
     });
     var label = [unitDisplay(row.job), firstLine(row.job.description)].filter(Boolean).join(' – ') || 'Job';
-    showToast('Done: ' + label, 'Undo', function () {
+    showToast('Completed: ' + label, 'Undo', function () {
       enqueue(row, function () {
         return withRetry(row, function () { return api('POST', URLS.jobs + '/' + row.id + '/undone'); })
           .then(function (data) { applyServer(row, data.job); });

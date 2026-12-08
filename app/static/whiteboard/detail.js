@@ -312,7 +312,7 @@
     historyEl.textContent = '';
     items.forEach(function (h) {
       var what;
-      if (h.field === 'done') what = h.new_value ? 'marked it Done' : 'put it back on the board';
+      if (h.field === 'done') what = h.new_value ? 'marked it complete' : 'put it back on the board';
       else if (h.field === 'note removed') what = h.new_value ? 'restored a note' : 'removed a note';
       else if (h.field === 'sketch') what = 'added a sketch';
       else if (h.field === 'affects_unit_status') what = h.new_value === '1' ? 'set it to put the unit in Repair Required' : 'made it info only';

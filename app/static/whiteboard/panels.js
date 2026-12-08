@@ -5,7 +5,7 @@
    service act at once and can be undone.
 
    Shop notes work like everything else on the board: an always-empty box
-   at the top, saves as you type, Done takes two taps, Undo instead of
+   at the top, saves as you type, Complete takes two taps, Undo instead of
    "are you sure". One line is a plain note; more lines make the first one
    a title and the rest a list you can tick off. */
 (function () {
@@ -228,7 +228,7 @@
     t.placeholder = isNew ? 'New shop note… (more lines make a checklist)' : '';
     t.setAttribute('aria-label', isNew ? 'New shop note' : 'Shop note');
     var opts = el('div', 'wb-shop-opts');
-    var done = el('button', 'wb-shop-done', 'Done');
+    var done = el('button', 'wb-shop-done', 'Complete');
     done.type = 'button';
     done.hidden = !canEdit;
     var sketchBox = el('div', 'wb-note-sketch');
@@ -450,24 +450,24 @@
     });
   }
 
-  // Two taps: "Done" then "Done?", then it's gone with an Undo.
+  // Two taps: "Complete" then "Complete?", then it's gone with an Undo.
   function armDone(n) {
     if (n.el.classList.contains('wb-confirm')) { finish(n); return; }
     n.el.classList.add('wb-confirm');
-    n.doneBtn.textContent = 'Done?';
+    n.doneBtn.textContent = 'Complete?';
     clearTimeout(n.confirmTimer);
     n.confirmTimer = setTimeout(function () { disarmDone(n); }, 4000);
   }
   function disarmDone(n) {
     clearTimeout(n.confirmTimer);
     n.el.classList.remove('wb-confirm');
-    n.doneBtn.textContent = 'Done';
+    n.doneBtn.textContent = 'Complete';
   }
 
   function finish(n) {
     disarmDone(n);
     var title = lines(n)[0] || (n.data.sketch ? 'sketch' : 'note');
-    removeNote(n, 'Done: ' + (title.length > 40 ? title.slice(0, 38) + '…' : title));
+    removeNote(n, 'Completed: ' + (title.length > 40 ? title.slice(0, 38) + '…' : title));
   }
 
   function removeNote(n, text) {

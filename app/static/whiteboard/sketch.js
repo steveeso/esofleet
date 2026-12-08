@@ -143,7 +143,7 @@
       return b;
     }
 
-    var doneBtn = button(readOnly ? 'Close' : 'Done', 'wb-sk-done', function () { close(); });
+    var doneBtn = button('Close', 'wb-sk-done', function () { close(); });
     bar.appendChild(doneBtn);
     var inkBtns = [], sizeBtns = [], eraserBtn, undoBtn, redoBtn, gridBtn;
     if (!readOnly) {

@@ -13,7 +13,7 @@ Design rules that follow from it:
 - **History is a free by-product, never a chore.** Timestamps/who-changed-it are captured silently; nothing asks the user for extra information for the record's sake.
 - **Live, no Save/Submit/Post buttons anywhere** (see Live saving below). Get interrupted mid-sentence and the half-sentence is still posted.
 - **Edit in place.** No edit mode.
-- **Undo instead of "Are you sure?"** everywhere. Exception (Steve, 2026-12-07, from testing): marking a job Done takes a second tap on the same button ("Done" → "Done?"), because one tap was too easy to hit by accident. Still no dialog, and Undo still follows.
+- **Undo instead of "Are you sure?"** everywhere. Exception (Steve, 2026-12-07, from testing): marking a job Done takes a second tap on the same button ("Done" → "Done?"), because one tap was too easy to hit by accident. Still no dialog, and Undo still follows. The button reads "Complete" ("Complete" → "Complete?"), not "Done" (Steve, 2026-12-08): "Done" read like "I'm done typing this note". Same on shop notes; the sketch pad's button is "Close".
 - **Smart defaults** so the common case needs no input.
 - **Nothing buried in menus.** Everyday actions live on the row.
 - When in doubt, leave it out of v1.
