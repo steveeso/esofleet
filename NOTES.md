@@ -223,6 +223,45 @@ decision is made that a future reader would otherwise have to guess at.
   themselves as pure code-editing clients (`git pull`/`git push`) rather
   than running their own live copy with its own database.
 
+### Updating the server from the phone (Claude Remote Control)
+
+- The live copy runs as its own dedicated service account, which owns the
+  checkout; the service itself runs under that account with no way to
+  gain privileges. Updates go through a root-owned update script that
+  pulls from GitHub and does every repo step as that service account. So
+  a change to the code or to these notes is made **here in the repo** and
+  reaches the server on the next update; nobody edits the live checkout
+  in place.
+- Since 2026-12-08 that update can be run from the Claude phone app
+  instead of over SSH, through Claude Code **Remote Control** on the
+  server. It's locked down so the session can do exactly one privileged
+  thing, run the update, and nothing else:
+  - It runs as an ordinary login user, never root, from a dedicated
+    working folder whose `CLAUDE.md` says the only job is to run the
+    update script.
+  - There is exactly **one** passwordless sudo rule for it, and it allows
+    only the update script with **no arguments**, so it can't be
+    stretched into running the script with extra options. Don't add
+    other passwordless rules alongside it.
+  - Claude Code's machine-wide managed settings turn off the
+    bypass/auto permission modes, make every shell command ask first, and
+    block reads and writes outside the working folder. Because they're
+    *managed* settings, nothing in the working folder or a prompt can
+    loosen them.
+  - The login user isn't in any root-equivalent group (e.g. `lxd`).
+  - The side effect is intentional: a Remote Control session **can't**
+    edit the live checkout or anything else outside its working folder.
+    It's folder-limited and has no write access to the service
+    account's files. That's why note changes come through this repo.
+- Remote Control is started by hand in a terminal multiplexer session,
+  so it doesn't come back after a reboot yet (a systemd user service
+  would fix that). The exact paths, names and sudo rule are kept off the
+  repo on purpose; they're in the owner's private setup guide.
+- If the update script ever needs a new option, change the script itself
+  rather than widening the sudo rule to accept arguments, and keep the
+  script and its directory root-owned. Anything the login user can write
+  to would turn that one passwordless rule into full root.
+
 ## Users, roles, and permissions
 
 - A user's effective permissions are their role's permissions with any
