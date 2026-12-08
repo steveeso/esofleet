@@ -173,6 +173,22 @@
     return MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
   }
 
-  root.WBDates = { stamp: stamp, parse: parse, iso: iso, fromIso: fromIso, friendly: friendly, preview: preview,
+  /* How long a job has been on the board, from when it was added (a UTC
+     "YYYY-MM-DD HH:MM:SS"): {days: 5, date: "Dec 3", short: "5d",
+     text: "5 days open"}. null when there's no time yet (a brand-new row). */
+  function opened(utc, now) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(utc || '');
+    if (!m) return null;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    now = now || new Date();
+    var days = Math.max(0, daysBetween(d, now));
+    var date = MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() === now.getFullYear() ? '' : ', ' + d.getFullYear());
+    return {
+      days: days, date: date, short: days ? days + 'd' : 'new',
+      text: days === 0 ? 'Added today' : days + (days === 1 ? ' day' : ' days') + ' open'
+    };
+  }
+
+  root.WBDates = { stamp: stamp, opened: opened, parse: parse, iso: iso, fromIso: fromIso, friendly: friendly, preview: preview,
                    longLabel: longLabel, etaLabel: etaLabel, addDays: addDays, startOfDay: startOfDay, daysBetween: daysBetween };
 })(typeof window !== 'undefined' ? window : this);

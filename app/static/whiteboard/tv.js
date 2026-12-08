@@ -3,8 +3,8 @@
    - Checks for changes every few seconds (same tiny "revision" number the
      board uses) and redraws when something moved.
    - Auto-fit: the biggest text that fits every job on one screen. Below a
-     readable minimum it pages instead: ~15 s a page, "Page 2 of 5", with
-     overdue jobs pinned to the top of every page. Only the job rows page;
+     readable minimum it pages instead: ~15 s a page, "Page 2 of 5". Only
+     the job rows page;
      the Out of Service and Shop notes column stays put.
    - A tap pauses paging; another tap resumes (or it resumes after a minute). */
 (function () {
@@ -59,11 +59,6 @@
 
   // ---------- data -------------------------------------------------------------
 
-  function isOverdue(j) {
-    var f = j.date_iso ? D.friendly(j.date_iso, today()) : null;
-    return !!(f && f.overdue);
-  }
-
   function unitKey(j) {
     if (j.unit) {
       var n = parseInt(j.unit.number, 10);
@@ -114,11 +109,6 @@
       c.appendChild(document.createTextNode(' ' + s.name));
       countsEl.appendChild(c);
     });
-    var late = data.jobs.filter(isOverdue).length;
-    var lateEl = el('span', 'tv-count tv-late' + (late ? '' : ' tv-zero'));
-    lateEl.appendChild(el('b', '', String(late)));
-    lateEl.appendChild(document.createTextNode(' overdue'));
-    countsEl.appendChild(lateEl);
     var oos = el('span', 'tv-count tv-oos-count' + (data.oos.length ? '' : ' tv-zero'));
     oos.appendChild(el('b', '', String(data.oos.length)));
     oos.appendChild(document.createTextNode(' out of service'));
@@ -213,8 +203,6 @@
 
   function jobRow(j) {
     var r = el('div', 'tv-row');
-    var late = isOverdue(j);
-    if (late) r.classList.add('tv-row-late');
     if (j.unit && j.unit.priority === 'Critical') r.classList.add('tv-critical');
     r._unit = j.unit ? 'u' + j.unit.id : (j.unit_label ? 'l' + j.unit_label.toLowerCase() : 'n' + j.id);
 
@@ -257,12 +245,9 @@
       return userById[id] ? userById[id].initials : '';
     }).filter(Boolean).join(' '));
 
-    var f = j.date_iso ? D.friendly(j.date_iso, today()) : null;
-    var cdt = el('div', 'tv-c tv-date' + (late ? ' tv-late-text' : ''), f && !f.overdue ? f.text : (f ? null : (j.date_text || '')));
-    if (f && f.overdue) {
-      cdt.appendChild(el('div', '', f.date));
-      cdt.appendChild(el('div', 'tv-date-ago', '(' + f.ago + ')'));
-    }
+    // How long it's been on the board: small, it's not what matters.
+    var o = D.opened(j.created_at);
+    var cdt = el('div', 'tv-c tv-age', o ? o.short : '');
 
     [cu, cd, cs, cm, cdt].forEach(function (c) { r.appendChild(c); });
     return r;
@@ -272,15 +257,14 @@
   function drawJobs() {
     jobsEl.textContent = '';
     var jobs = data.jobs.slice().sort(function (a, b) {
-      return (isOverdue(b) - isOverdue(a)) || cmp(unitKey(a), unitKey(b)) || a.id - b.id;
+      return cmp(unitKey(a), unitKey(b)) || a.id - b.id;
     });
     if (!jobs.length) { jobsEl.appendChild(el('div', 'tv-empty', 'Nothing on the board.')); rowEls = []; return; }
     var head = el('div', 'tv-row tv-colhead');
-    ['Unit', 'Job', 'Status', 'Mech', 'Date'].forEach(function (h) { head.appendChild(el('div', 'tv-c', h)); });
+    ['Unit', 'Job', 'Status', 'Mech', 'Open'].forEach(function (h) { head.appendChild(el('div', 'tv-c', h)); });
     jobsEl.appendChild(head);
     rowEls = jobs.map(function (j) {
       var r = jobRow(j);
-      r._late = isOverdue(j);
       jobsEl.appendChild(r);
       return r;
     });
@@ -304,12 +288,8 @@
     // Still too many at the smallest readable size: pages.
     var head = jobsEl.querySelector('.tv-colhead');
     var room = jobsEl.clientHeight - (head ? head.offsetHeight : 0) - 48;   // 48: page dots / breathing room
-    var late = rowEls.filter(function (r) { return r._late; });
-    var rest = rowEls.filter(function (r) { return !r._late; });
-    var lateH = late.reduce(function (h, r) { return h + r.offsetHeight; }, 0);
-    // Pin overdue jobs to every page -- unless they'd crowd out everything else.
-    if (lateH > room * 0.6) { pinned = []; rest = rowEls; }
-    else { pinned = late; room -= lateH; }
+    var rest = rowEls;
+    pinned = [];
     pages = [];
     var cur = [], used = 0;
     rest.forEach(function (r) {

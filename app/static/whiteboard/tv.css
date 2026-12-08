@@ -21,7 +21,6 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
 }
 .tv-count b { font-size: 17px; margin-right: 4px; }
 .tv-count.tv-zero { opacity: 0.35; }
-.tv-count.tv-late { --chip: #C0281B; }
 .tv-count.tv-oos-count { --chip: #7A1F1F; }
 .tv-page { font-size: 20px; white-space: nowrap; color: #C9D1D9; display: flex; gap: 10px; align-items: center; }
 .tv-paused { background: #FFD25E; color: #1B2430; padding: 2px 10px; border-radius: 10px; font-weight: 800; }
@@ -38,7 +37,7 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
   background: #fff; border-radius: 16px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
 }
 .tv-row {
-  display: grid; grid-template-columns: 4.2em minmax(0, 1fr) 8.4em 2.6em 4.6em; gap: 0.6em;
+  display: grid; grid-template-columns: 4.2em minmax(0, 1fr) 8.4em 2.6em 2em; gap: 0.6em;
   align-items: start; padding: 0.35em 0.6em; border-top: 2px solid rgba(27, 36, 48, 0.22); border-left: 0.25em solid transparent;
   line-height: 1.2;
 }
@@ -50,8 +49,7 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
 }
 .tv-row.tv-critical { border-left-color: #3B2A6B; }
 .tv-row.tv-alt { background: #F1F4F7; }
-.tv-row.tv-row-late { background: linear-gradient(90deg, #FFE9E6, #FFF6F5 40%); border-left-color: #E0503F; }
-.tv-row.tv-row-late.tv-alt { background: linear-gradient(90deg, #FBDAD5, #FCE9E6 40%); }
+
 .tv-row.tv-cont { border-top: 1px dashed rgba(27, 36, 48, 0.18); }
 .tv-row.tv-cont .tv-unit { visibility: hidden; }
 
@@ -76,8 +74,7 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
 .tv-eta { font-size: 0.6em; font-weight: 700; margin-top: 0.25em; }
 .tv-eta-late { color: var(--color-red); font-weight: 800; }
 .tv-mech { font-weight: 800; font-size: 0.85em; letter-spacing: 0.03em; color: #2B4A73; }
-.tv-date { font-size: 0.85em; font-weight: 600; }
-.tv-late-text { color: var(--color-red); font-weight: 800; }
+.tv-age { font-size: 0.5em; color: #8A949C; font-weight: 600; text-align: right; padding-top: 0.5em; white-space: nowrap; }
 .tv-empty { padding: 2em; text-align: center; color: var(--color-ink-muted); font-size: 28px; }
 
 /* Side column: fixed, never pages. */
@@ -139,7 +136,6 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
   .tv-main { grid-template-columns: minmax(0, 1fr) 30%; }
 }
 
-.tv-date-ago { font-size: 0.7em; }
 
 /* Shop-note sketches (drawn by sketch.js). */
 .wb-sk-thumb { margin-top: 6px; border: 1px solid #EEE3B5; border-radius: 6px; overflow: hidden; background: #fff; }

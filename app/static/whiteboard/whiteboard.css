@@ -1,6 +1,6 @@
 /* The Whiteboard. Touch-first: every control is at least ~44px tall. */
 
-.wb { --wb-grid: minmax(120px, 170px) minmax(160px, 1fr) 170px 76px 112px 84px; }
+.wb { --wb-grid: minmax(120px, 170px) minmax(160px, 1fr) 170px 76px 84px; }
 /* The row layout switches to cards by the board's own width (the sidebar
    takes a share of the screen), not the screen's. */
 .wb-table { container-type: inline-size; }
@@ -39,8 +39,6 @@
 /* Unit priority: an edge bar, deliberately not a traffic-light colour. */
 .wb-row.prio-critical { border-left-color: #3B2A6B; }
 .wb-row.prio-high { border-left-color: #A99BD6; }
-.wb-row.wb-overdue { background: var(--color-red-bg); }
-.wb-row.wb-overdue .wb-date-btn { color: var(--color-red); font-weight: 700; border-color: var(--color-red); }
 .wb-row.wb-active { background: #F1F6F8; }
 .wb-row.wb-unsaved::after {
   content: "not saved yet"; position: absolute; right: 12px; bottom: 2px;
@@ -85,6 +83,9 @@
 /* Under the description: open the job, checklist progress, latest note. */
 .wb-foot { display: flex; align-items: baseline; gap: 10px; padding: 0 10px; font-size: 0.8rem; color: var(--color-ink-muted); min-width: 0; }
 .wb-foot[hidden] { display: none; }
+/* "5 days open": small on purpose; the job itself is what matters. */
+.wb-age { flex: none; font-size: 0.75rem; color: #8A949C; white-space: nowrap; }
+.wb-age:empty { display: none; }
 .wb-open {
   flex: none; display: inline-flex; align-items: center; min-height: 30px; padding: 0 8px; margin-left: -8px;
   border-radius: 6px; color: var(--color-primary); font-weight: 600; text-decoration: none;
@@ -100,15 +101,15 @@
 }
 .wb-info-only { font-style: italic; }
 
-.wb-status-btn, .wb-mech-btn, .wb-date-btn {
+.wb-status-btn, .wb-mech-btn {
   min-height: 44px; width: 100%; padding: 0 10px; font: inherit; font-size: 0.95rem; cursor: pointer;
   border-radius: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .wb-status-btn { font-weight: 600; }
-.wb-mech-btn, .wb-date-btn { border: 1px solid var(--color-border); background: #fff; color: var(--color-ink); }
+.wb-mech-btn { border: 1px solid var(--color-border); background: #fff; color: var(--color-ink); }
 .wb-mech-btn { font-weight: 700; letter-spacing: 0.03em; }
 .wb-empty-val { color: var(--color-ink-muted) !important; font-weight: 400 !important; }
-.wb-status-btn:disabled, .wb-mech-btn:disabled, .wb-date-btn:disabled { cursor: default; opacity: 1; }
+.wb-status-btn:disabled, .wb-mech-btn:disabled { cursor: default; opacity: 1; }
 
 .wb-done-btn {
   min-height: 44px; width: 100%; padding: 0 2px; font: inherit; font-size: 0.85rem; font-weight: 700;
@@ -205,7 +206,7 @@
   .wb-row {
     grid-template-columns: 1fr 64px 84px;
     grid-template-areas:
-      "unit date date"
+      "unit unit unit"
       "desc desc desc"
       "status mech done";
     padding: 8px 10px 10px 12px;
@@ -214,7 +215,6 @@
   .wb-c-desc { grid-area: desc; }
   .wb-c-status { grid-area: status; }
   .wb-c-mech { grid-area: mech; }
-  .wb-c-date { grid-area: date; }
   .wb-c-done { grid-area: done; }
   .wb-row { gap: 6px; }
   .wb-unit-in { padding-left: 4px; padding-right: 4px; }
@@ -223,7 +223,7 @@
   .wb-row.wb-cont .wb-c-unit { display: none; }
   /* Small screens: just the note count, not the latest note. */
   .wb-latest { display: none; }
-  .wb-row.wb-cont { grid-template-areas: "desc date date" "status mech done"; }
+  .wb-row.wb-cont { grid-template-areas: "desc desc desc" "status mech done"; }
 }
 
 /* Phone: a big thumb-reach "+" in the corner. */
@@ -251,7 +251,7 @@
 .wb-single .wb-row {
   grid-template-columns: 1fr 64px 84px;
   grid-template-areas:
-    "unit date date"
+    "unit unit unit"
     "desc desc desc"
     "status mech done";
 }
@@ -259,9 +259,7 @@
 .wb-single .wb-c-desc { grid-area: desc; }
 .wb-single .wb-c-status { grid-area: status; }
 .wb-single .wb-c-mech { grid-area: mech; }
-.wb-single .wb-c-date { grid-area: date; }
 .wb-single .wb-c-done { grid-area: done; }
-.wb-single .wb-c-date { max-width: 220px; justify-self: end; width: 100%; }
 
 .wb-done-banner {
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 10px;
@@ -459,8 +457,7 @@
 }
 
 /* Past dates: "Dec 1" with "(6 days ago)" underneath. */
-.wb-date-btn .wb-date-main { display: block; line-height: 1.1; }
-.wb-date-btn .wb-date-ago { display: block; font-size: 0.75em; line-height: 1.1; font-weight: 600; }
+
 
 /* Status / mechanic filters. Highlighted while they're hiding jobs. */
 .wb-fs { display: flex; gap: 8px; align-items: center; }

@@ -8,6 +8,7 @@ The Whiteboard only works if people actually use it, so it has to be as quick as
 **Don't be a slave to the old wall boards — make it better.** The photos are reference for how the shop works, not a template to copy.
 Design rules that follow from it:
 - **Five primary fields:** Unit #, Job Description, Status, Mechanic, Date. Everything else is secondary and lives off the main view.
+  - **Change (Steve, 2026-12-08):** the Date field and everything overdue (red rows, the TV's overdue count, pinning late jobs to the top of TV pages) are retired. Each job shows a small, muted "5 days open" from when it was added instead (board: in the job's footer line; TV: a narrow "Open" column, "5d"). Dates already typed stay in the database, unseen. Parts ETA is unchanged, including turning red when late. The Date notes below are kept as history.
 - **No blocking prompts or confirmation dialogs** on everyday actions. Never make someone fill something in to move on.
 - **Fewest taps wins** when a feature trades usability against data quality or history.
 - **History is a free by-product, never a chore.** Timestamps/who-changed-it are captured silently; nothing asks the user for extra information for the record's sake.

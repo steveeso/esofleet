@@ -225,19 +225,19 @@
     var openA = el('a', 'wb-open');
     var progress = el('span', 'wb-progress');
     var latest = el('span', 'wb-latest');
-    foot.appendChild(openA); foot.appendChild(progress); foot.appendChild(latest);
+    var age = el('span', 'wb-age');   // "5 days open": from when the job was added
+    foot.appendChild(age); foot.appendChild(openA); foot.appendChild(progress); foot.appendChild(latest);
     cDesc.appendChild(descView); cDesc.appendChild(desc); cDesc.appendChild(foot);
 
     var statusBtn = el('button', 'wb-chip wb-status-btn'); statusBtn.type = 'button';
     // Parts ETA: only shows while the status asks for it (Waiting on Parts).
     var etaBtn = el('button', 'wb-eta-btn'); etaBtn.type = 'button'; etaBtn.hidden = true;
     var mechBtn = el('button', 'wb-mech-btn'); mechBtn.type = 'button';
-    var dateBtn = el('button', 'wb-date-btn'); dateBtn.type = 'button';
     var doneBtn = el('button', 'wb-done-btn', 'Complete'); doneBtn.type = 'button';
     doneBtn.title = 'Finish this job (tap twice; you can undo)';
 
     [[cUnit], [cDesc], [el('div', 'wb-c wb-c-status'), statusBtn, etaBtn], [el('div', 'wb-c wb-c-mech'), mechBtn],
-     [el('div', 'wb-c wb-c-date'), dateBtn], [el('div', 'wb-c wb-c-done'), doneBtn]].forEach(function (pair) {
+     [el('div', 'wb-c wb-c-done'), doneBtn]].forEach(function (pair) {
       pair.slice(1).forEach(function (c) { pair[0].appendChild(c); });
       r.appendChild(pair[0]);
     });
@@ -245,7 +245,7 @@
     row.el = r;
     row.ui = { unitIn: unitIn, unitSub: unitSub, desc: desc, descView: descView, foot: foot, openA: openA,
                progress: progress, latest: latest, statusBtn: statusBtn, mechBtn: mechBtn,
-               dateBtn: dateBtn, doneBtn: doneBtn, etaBtn: etaBtn };
+               age: age, doneBtn: doneBtn, etaBtn: etaBtn };
 
     descView.addEventListener('click', function (e) {
       var tick = e.target.closest('.wb-tick');
@@ -257,7 +257,7 @@
 
     if (!canEdit) {
       unitIn.readOnly = true; desc.readOnly = true;
-      [statusBtn, mechBtn, dateBtn, etaBtn].forEach(function (b) { b.disabled = true; });
+      [statusBtn, mechBtn, etaBtn].forEach(function (b) { b.disabled = true; });
       doneBtn.hidden = true;
     }
 
@@ -292,7 +292,6 @@
 
     statusBtn.addEventListener('click', function () { openStatus(row); });
     mechBtn.addEventListener('click', function () { openMechanics(row); });
-    dateBtn.addEventListener('click', function () { openDate(row); });
     etaBtn.addEventListener('click', function () { openDate(row, 'parts_eta'); });
     doneBtn.addEventListener('click', function () {
       if (row.confirming) { disarmDone(row); markDone(row); return; }
@@ -409,7 +408,15 @@
       (job.sketch_count ? ' · has ' + (job.sketch_count === 1 ? 'a sketch' : job.sketch_count + ' sketches') : '');
     var n = job.latest_note;
     ui.latest.textContent = n && !jobMode ? n.created_by + ' · ' + D.stamp(n.created_at) + ': ' + firstLine(n.body) : '';
-    ui.foot.hidden = row.blank || (ui.openA.hidden && !ui.progress.textContent && !ui.latest.textContent);
+    drawAge(row);
+    ui.foot.hidden = row.blank || (ui.openA.hidden && !ui.progress.textContent && !ui.latest.textContent && !ui.age.textContent);
+  }
+
+  // "5 days open", from when the job was added (the job page says it in full).
+  function drawAge(row) {
+    var job = row.job, o = jobMode ? null : D.opened(job.created_at);
+    row.ui.age.textContent = o ? o.text : '';
+    row.ui.age.title = o ? 'Added ' + o.date + (job.created_by ? ' by ' + job.created_by : '') : '';
   }
 
   function autosize(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
@@ -454,16 +461,7 @@
     ui.mechBtn.classList.toggle('wb-empty-val', !names.length);
     ui.mechBtn.title = names.length ? names.map(function (u) { return u.username; }).join(', ') : 'Pick mechanic';
 
-    var f = job.date_iso ? D.friendly(job.date_iso, today()) : null;
-    ui.dateBtn.textContent = f && !f.overdue ? f.text : (f ? '' : (job.date_text || 'Date'));
-    if (f && f.overdue) {
-      // Past: the date, with how long ago underneath.
-      ui.dateBtn.appendChild(el('span', 'wb-date-main', f.date));
-      ui.dateBtn.appendChild(el('span', 'wb-date-ago', '(' + f.ago + ')'));
-    }
-    ui.dateBtn.classList.toggle('wb-empty-val', !f && !job.date_text);
-    ui.dateBtn.title = job.date_iso || (job.date_text ? 'Not a date the board can read' : 'Set a date');
-    row.el.classList.toggle('wb-overdue', !!(f && f.overdue));
+    drawAge(row);
   }
 
   // ---------- grouping and drawing -------------------------------------------
@@ -495,7 +493,7 @@
   // Unit # by default (a unit's jobs stay together, like the real board).
   // Each screen remembers its own choice, so the TV can differ from a phone.
 
-  var SORT_DIR = { unit: 1, added: -1, status: 1, mech: 1, date: 1 };   // first-tap direction
+  var SORT_DIR = { unit: 1, added: -1, status: 1, mech: 1 };   // first-tap direction
   var sort = { key: 'unit', dir: 1 };
   try {
     var saved = (localStorage.getItem('wb-sort') || '').split(':');
@@ -516,9 +514,6 @@
         var u = (j.mechanic_ids || []).map(function (id) { return st.userById[id]; }).filter(Boolean)[0];
         return u ? [0, u.initials, u.username] : [1];
       }
-      case 'date':
-        if (j.date_iso) return [0, j.date_iso];
-        return j.date_text ? [1, j.date_text.toLowerCase()] : [2];
       default: return [0].concat(unitKey(row));
     }
   }
@@ -838,12 +833,12 @@
   }
 
   function openDate(row, field) {
-    // field: 'date' (the job's date) or 'parts_eta'. Both are a typed text
-    // plus the date it reads as.
-    field = field || 'date';
+    // field: 'parts_eta' (a typed text plus the date it reads as). The
+    // job's own due date was retired 2026-12-08; its column is gone.
+    field = field || 'parts_eta';
     var TK = field + '_text', IK = field + '_iso';
     function patchOf(text, iso) { var o = {}; o[TK] = text; o[IK] = iso; return o; }
-    var anchor = field === 'date' ? row.ui.dateBtn : row.ui.etaBtn;
+    var anchor = row.ui.etaBtn;
     openPop(row, 'date', anchor, function (p) {
       if (field === 'parts_eta') p.appendChild(el('div', 'wb-pop-title', 'When are the parts coming?'));
       var input = el('input', 'wb-date-in');
