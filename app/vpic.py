@@ -114,7 +114,9 @@ def _extract_fields(result):
         "engine_configuration": _format_engine_configuration(
             result.get("EngineConfiguration"), result.get("EngineCylinders")
         ),
-        "factory_gvw": result.get("GVWR") or None,
+        # GVWR deliberately not suggested: vPIC only returns the generic
+        # weight class ("Class 8: 33,001 lb and above ..."), never the
+        # unit's real rating. Factory GVW comes from the door decal.
         "fuel_type": fuel_suggestion,
     }
     # Drop anything vPIC came back empty on, so the review screen only ever
