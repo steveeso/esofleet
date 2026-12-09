@@ -21,6 +21,15 @@
   ('engine_size', 'Engine size', 'engine_size', true, false),
   ('engine_configuration', 'Engine configuration', 'engine_configuration', true, false),
   ('factory_gvw', 'Factory GVW', 'factory_gvw', true, false),
+  ('licensed_gvw', 'Licensed GVW', 'licensed_gvw', false, false),
+  ('gawr_axle_1', 'GAWR axle 1', 'gawr_axle_1', false, false),
+  ('tire_size_axle_1', 'Tire size axle 1', 'tire_size_axle_1', false, false),
+  ('gawr_axle_2', 'GAWR axle 2', 'gawr_axle_2', false, false),
+  ('tire_size_axle_2', 'Tire size axle 2', 'tire_size_axle_2', false, false),
+  ('gawr_axle_3', 'GAWR axle 3', 'gawr_axle_3', false, false),
+  ('tire_size_axle_3', 'Tire size axle 3', 'tire_size_axle_3', false, false),
+  ('gawr_axle_4', 'GAWR axle 4', 'gawr_axle_4', false, false),
+  ('tire_size_axle_4', 'Tire size axle 4', 'tire_size_axle_4', false, false),
   ('meter', 'Meter', 'meter', true, true),
   ('status', 'Status', 'status', true, true),
   ('priority', 'Priority', 'priority', false, false),
@@ -119,7 +128,7 @@
         item['make'] or '', item['model'] or '',
         item['year']|string if item['year'] else '', item['serial_number'] or '', item['license_plate'] or '',
         item['plate_number'] or '', item['fuel_type'] or '', item['engine_size'] or '', item['engine_configuration'] or '',
-        item['factory_gvw'] or '', item['assigned_to'] or '', item['notes'] or '',
+        item['factory_gvw'] or '', item['licensed_gvw'] or '', item['tire_size_axle_1'] or '', item['assigned_to'] or '', item['notes'] or '',
       ]|join(' ')|lower) %}
       <tr class="row-link" data-search="{{ row_search }}"
           data-f-type='{{ r.types|tojson }}'
@@ -144,6 +153,15 @@
         <td data-col="engine_size" class="mono highlightable">{{ item['engine_size'] or '—' }}</td>
         <td data-col="engine_configuration" class="mono highlightable">{{ item['engine_configuration'] or '—' }}</td>
         <td data-col="factory_gvw" class="highlightable">{{ item['factory_gvw'] or '—' }}</td>
+        <td data-col="licensed_gvw" class="highlightable">{{ item['licensed_gvw'] or '—' }}</td>
+        <td data-col="gawr_axle_1" class="highlightable">{{ item['gawr_axle_1'] or '—' }}</td>
+        <td data-col="tire_size_axle_1" class="mono highlightable">{{ item['tire_size_axle_1'] or '—' }}</td>
+        <td data-col="gawr_axle_2" class="highlightable">{{ item['gawr_axle_2'] or '—' }}</td>
+        <td data-col="tire_size_axle_2" class="mono highlightable">{{ item['tire_size_axle_2'] or '—' }}</td>
+        <td data-col="gawr_axle_3" class="highlightable">{{ item['gawr_axle_3'] or '—' }}</td>
+        <td data-col="tire_size_axle_3" class="mono highlightable">{{ item['tire_size_axle_3'] or '—' }}</td>
+        <td data-col="gawr_axle_4" class="highlightable">{{ item['gawr_axle_4'] or '—' }}</td>
+        <td data-col="tire_size_axle_4" class="mono highlightable">{{ item['tire_size_axle_4'] or '—' }}</td>
         <td data-col="meter" class="mono">{{ '{:,}'.format(item['meter_reading']) }} {{ item['meter_type'] }}</td>
         <td data-col="status"><span class="status {{ item['status'] }}"><span class="dot"></span>{{ item['status']|replace('_', ' ')|title }}</span></td>
         <td data-col="priority">{{ item['priority'] or 'Standard' }}</td>

@@ -82,6 +82,10 @@ def _migrate(db):
     _ensure_column(db, "equipment", "engine_size", "TEXT")
     _ensure_column(db, "equipment", "engine_configuration", "TEXT")
     _ensure_column(db, "equipment", "factory_gvw", "TEXT")
+    # Licensed GVW and per-axle GAWR / tire size from door decals and
+    # registration papers (fleet audit, Dec 2026).
+    for col in ["licensed_gvw"] + [f"{p}_axle_{n}" for n in range(1, 5) for p in ("gawr", "tire_size")]:
+        _ensure_column(db, "equipment", col, "TEXT")
     _ensure_column(db, "reports", "comment_id", "INTEGER")
     # Unit-record fields the Whiteboard needs (docs/whiteboard-spec.md).
     # All nullable, so existing rows are untouched: no common name, no

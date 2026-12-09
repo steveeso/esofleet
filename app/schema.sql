@@ -58,10 +58,20 @@ CREATE TABLE IF NOT EXISTS equipment (
     -- e.g. "V8", "Inline-6", "Rotary" -- built from vPIC's own
     -- EngineConfiguration + EngineCylinders fields when decoding a VIN.
     engine_configuration TEXT,
-    -- vPIC's GVWR weight-CLASS string (e.g. "Class 2: 6,001 - 10,000 lb"),
-    -- not an exact number -- kept separate from any future exact/licensed
-    -- GVW field so the two are never confused.
+    -- Factory GVW from the door decal, e.g. "56,000 lb (25,401 kg)". (The
+    -- VIN decoder no longer fills this: vPIC only knows the weight class.)
     factory_gvw TEXT,
+    -- Licensed (registered) GVW, and GAWR + tire size per axle, all plain
+    -- text from the door decal / registration papers.
+    licensed_gvw TEXT,
+    gawr_axle_1 TEXT,
+    tire_size_axle_1 TEXT,
+    gawr_axle_2 TEXT,
+    tire_size_axle_2 TEXT,
+    gawr_axle_3 TEXT,
+    tire_size_axle_3 TEXT,
+    gawr_axle_4 TEXT,
+    tire_size_axle_4 TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
