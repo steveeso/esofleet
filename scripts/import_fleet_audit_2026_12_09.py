@@ -9,10 +9,12 @@ What it does, unit by unit:
     fuel, description) -> those columns. Only fills a blank.
   * Name clean-ups for consistency (Chevy -> Chevrolet, ...). Only applied
     when the current value is still exactly the old one.
-  * Everything else the audit collected (licensed GVW, GAWR and tire size
-    per axle, axles, brake type, trailer hitch, seats, PM fleet, fire
-    extinguisher, special equipment, parking stall) -> custom
-    fields on the unit. A label the unit already has is never overwritten;
+  * Licensed GVW, and GAWR and tire size per axle -> their own fields
+    (licensed_gvw, gawr_axle_N, tire_size_axle_N). Fill-only. If an earlier
+    run put them in custom fields, they're moved into the real fields.
+  * Everything else the audit collected (axles, brake type, trailer hitch,
+    seats, PM fleet, fire extinguisher, special equipment, parking stall)
+    -> custom fields on the unit. A label the unit already has is never overwritten;
     a different existing value is reported as a conflict instead.
   * Department -> equipment.department_id once the Departments feature is
     deployed and a department of that name exists; until then it's listed
@@ -203,13 +205,29 @@ NAME_FIXES = {
     ("052", "model"): ("SF667", "Workstar 7600"),
 }
 
-OPTIONAL_COLUMNS = {"year", "serial_number", "plate_number", "fuel_type", "factory_gvw", "notes"}
+# Audit labels that have their own EsoFleet field (added Dec 2026). They go
+# into those columns, and a custom field of the same label left by an
+# earlier run of this script is moved into the column and removed.
+LABEL_COLUMNS = {
+    "Licensed GVW": "licensed_gvw",
+    **{f"GAWR axle {n}": f"gawr_axle_{n}" for n in range(1, 5)},
+    **{f"Tire size axle {n}": f"tire_size_axle_{n}" for n in range(1, 5)},
+}
+
+OPTIONAL_COLUMNS = {"year", "serial_number", "plate_number", "fuel_type", "factory_gvw", "notes",
+                    *LABEL_COLUMNS.values()}
 
 
 def plan(db):
     """Returns (changes, notes). Each change is a tuple understood by apply()."""
     units = {r["unit_number"]: r for r in db.execute("SELECT * FROM equipment")}
     changes, notes = [], []
+    columns = {c[1] for c in db.execute("PRAGMA table_info(equipment)")}
+    missing = [c for c in LABEL_COLUMNS.values() if c not in columns]
+    if missing:
+        raise SystemExit("This database doesn't have the Licensed GVW / axle fields yet. "
+                         "Deploy the latest EsoFleet (esofleet-update) first, then re-run.")
+    pending = set()  # (unit, column) already given a value in this plan
 
     def unit(u):
         row = units.get(u)
@@ -237,6 +255,7 @@ def plan(db):
                 notes.append(f"{u}: serial {new} already on unit {other[0]}, skipped")
                 return
         changes.append(("col", row["id"], u, col, cur, new, why))
+        pending.add((u, col))
 
     for u, v in FACTORY_GVW.items():
         set_col(u, "factory_gvw", v, "door decal", allow=lambda cur: blank(cur) or is_generic_gvw(cur))
@@ -260,7 +279,30 @@ def plan(db):
         elif row["department_id"] != dept[0]:
             notes.append(f"{u}: department kept (audit has {name!r})")
 
+    # Custom fields an earlier run created for what now has a real field.
+    by_id = {r["id"]: r for r in units.values()}
+    for cf in db.execute("SELECT id, equipment_id, label, value FROM equipment_custom_fields").fetchall():
+        col = next((c for lbl, c in LABEL_COLUMNS.items() if lbl.lower() == cf["label"].strip().lower()), None)
+        row = by_id.get(cf["equipment_id"])
+        if col is None or row is None:
+            continue
+        u, cur, val = row["unit_number"], row[col], (cf["value"] or "").strip()
+        if blank(cur) and val and (u, col) not in pending:
+            changes.append(("col", row["id"], u, col, cur, val, "moved from custom field"))
+            pending.add((u, col))
+        elif not blank(cur) and cur.strip() != val:
+            notes.append(f"{u}: custom field {cf['label']!r} = {val!r} kept, {col} already {cur!r}")
+            continue
+        changes.append(("delcustom", row["id"], u, cf["label"], cf["value"], cf["id"], "now a real field"))
+
     for u, fields in CUSTOM_FIELDS.items():
+        for label, value in fields:
+            col = LABEL_COLUMNS.get(label)
+            if col and (u, col) not in pending:
+                set_col(u, col, value, "audit")
+        fields = [(label, value) for label, value in fields if label not in LABEL_COLUMNS]
+        if not fields:
+            continue
         row = unit(u)
         if row is None:
             continue
@@ -282,6 +324,8 @@ def apply(db, changes):
             if name in OPTIONAL_COLUMNS:
                 db.execute("INSERT OR IGNORE INTO equipment_enabled_fields (equipment_id, field_name) VALUES (?, ?)",
                            (eid, name))
+        elif kind == "delcustom":
+            db.execute("DELETE FROM equipment_custom_fields WHERE id = ? AND equipment_id = ?", (new, eid))
         else:
             nxt = db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM equipment_custom_fields WHERE equipment_id = ?",
                              (eid,)).fetchone()[0]
@@ -301,12 +345,17 @@ def main(argv=None):
 
     cols = [c for c in changes if c[0] == "col"]
     custom = [c for c in changes if c[0] == "custom"]
+    moved = [c for c in changes if c[0] == "delcustom"]
     print(f"Column changes: {len(cols)}")
     for _k, _id, u, col, old, new, why in sorted(cols, key=lambda c: (c[2], c[3])):
         print(f"  {u:>5}  {col:<14} {old!r} -> {new!r}  [{why}]")
     print(f"\nCustom fields to add: {len(custom)} on {len({c[2] for c in custom})} unit(s)")
     for _k, _id, u, label, _o, new, _w in sorted(custom, key=lambda c: c[2]):
         print(f"  {u:>5}  {label}: {new}")
+    if moved:
+        print(f"\nCustom fields removed (now real fields): {len(moved)}")
+        for _k, _id, u, label, old, _cid, _w in sorted(moved, key=lambda c: c[2]):
+            print(f"  {u:>5}  {label}: {old}")
     print(f"\nLeft alone: {len(notes)}")
     for n in notes:
         print(f"  {n}")

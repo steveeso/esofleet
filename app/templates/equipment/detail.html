@@ -138,6 +138,9 @@
           {% if 'factory_gvw' in enabled_fields %}
           <div><div class="info-label">Factory GVW</div><div class="info-value">{{ item['factory_gvw'] or '—' }}</div></div>
           {% endif %}
+          {% for f in weight_fields if f in enabled_fields %}
+          <div><div class="info-label">{{ optional_field_labels[f] }}</div><div class="info-value{{ ' mono' if f.startswith('tire') }}">{{ item[f] or '—' }}</div></div>
+          {% endfor %}
           {% if 'assigned_to' in enabled_fields %}
           <div><div class="info-label">Assigned to</div><div class="info-value">{{ item['assigned_to'] or '—' }}</div></div>
           {% endif %}

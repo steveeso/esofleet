@@ -51,11 +51,19 @@ EQUIPMENT_TYPES = [
 # CSV imports of "Online"/"Offline" style status columns.
 IMPORT_STATUS_ALIASES = {"online": "active", "offline": "out_of_service"}
 
+# Door-decal / registration weights and tires, one GAWR and one tire size
+# per axle (up to 4 axles). Plain text, e.g. "20,000 lb (9,072 kg)".
+MAX_AXLES = 4
+WEIGHT_AND_TIRE_FIELDS = [
+    f for n in range(1, MAX_AXLES + 1) for f in (f"gawr_axle_{n}", f"tire_size_axle_{n}")
+]
+
 # Optional built-in fields — off by default, added/removed per equipment
 # item the same way custom fields are. Order here is display order.
 OPTIONAL_FIELDS = [
     "year", "serial_number", "license_plate", "plate_number", "fuel_type",
-    "engine_size", "engine_configuration", "factory_gvw", "assigned_to", "notes",
+    "engine_size", "engine_configuration", "factory_gvw", "licensed_gvw",
+    *WEIGHT_AND_TIRE_FIELDS, "assigned_to", "notes",
 ]
 OPTIONAL_FIELD_LABELS = {
     "year": "Year",
@@ -66,6 +74,9 @@ OPTIONAL_FIELD_LABELS = {
     "engine_size": "Engine size",
     "engine_configuration": "Engine configuration",
     "factory_gvw": "Factory GVW",
+    "licensed_gvw": "Licensed GVW",
+    **{f"gawr_axle_{n}": f"GAWR axle {n}" for n in range(1, MAX_AXLES + 1)},
+    **{f"tire_size_axle_{n}": f"Tire size axle {n}" for n in range(1, MAX_AXLES + 1)},
     "assigned_to": "Assigned to",
     "notes": "Notes",
 }
@@ -82,7 +93,8 @@ IMPORT_COLUMNS = [
 EXPORT_COLUMNS = [
     "unit_number", "equipment_type", "make", "model", "year",
     "serial_number", "license_plate", "plate_number", "fuel_type",
-    "engine_size", "engine_configuration", "factory_gvw",
+    "engine_size", "engine_configuration", "factory_gvw", "licensed_gvw",
+    *WEIGHT_AND_TIRE_FIELDS,
     "meter_type", "meter_reading", "status", "assigned_to", "notes",
 ]
 
@@ -102,6 +114,7 @@ TABLE_SORT_COLUMNS = {
     "engine_size": "engine_size IS NULL, engine_size",
     "engine_configuration": "engine_configuration IS NULL, engine_configuration",
     "factory_gvw": "factory_gvw IS NULL, factory_gvw",
+    **{f: f"{f} IS NULL, {f}" for f in ["licensed_gvw", *WEIGHT_AND_TIRE_FIELDS]},
     "meter": "meter_reading",
     "status": "status",
     "assigned": "assigned_to IS NULL, assigned_to",
@@ -1003,6 +1016,7 @@ def detail(equipment_id):
         custom_fields=custom_fields,
         enabled_fields=enabled_fields,
         optional_field_labels=OPTIONAL_FIELD_LABELS,
+        weight_fields=["licensed_gvw", *WEIGHT_AND_TIRE_FIELDS],
         categories=categories,
         items_by_category=items_by_category,
         alternates_by_item=alternates_by_item,
