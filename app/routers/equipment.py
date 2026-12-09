@@ -308,13 +308,13 @@ def export_csv():
 
 
 # Fields a VIN decode can ever suggest a value for -- the 3 core columns
-# (only ever editable via the main equipment form otherwise) plus 4 of the
-# optional fields. Labels reuse OPTIONAL_FIELD_LABELS where it applies.
+# (only ever editable via the main equipment form otherwise) plus 3 of the
+# optional fields. Factory GVW is left out on purpose: vPIC only knows the
+# generic weight class, not the real rating. Labels reuse OPTIONAL_FIELD_LABELS where it applies.
 VIN_DECODE_FIELD_LABELS = {
     "year": "Year", "make": "Make", "model": "Model",
     "engine_size": OPTIONAL_FIELD_LABELS["engine_size"],
     "engine_configuration": OPTIONAL_FIELD_LABELS["engine_configuration"],
-    "factory_gvw": OPTIONAL_FIELD_LABELS["factory_gvw"],
     "fuel_type": OPTIONAL_FIELD_LABELS["fuel_type"],
 }
 
