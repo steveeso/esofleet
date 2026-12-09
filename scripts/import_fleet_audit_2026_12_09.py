@@ -11,9 +11,13 @@ What it does, unit by unit:
     when the current value is still exactly the old one.
   * Everything else the audit collected (licensed GVW, GAWR and tire size
     per axle, axles, brake type, trailer hitch, seats, PM fleet, fire
-    extinguisher, department, special equipment, parking stall) -> custom
+    extinguisher, special equipment, parking stall) -> custom
     fields on the unit. A label the unit already has is never overwritten;
     a different existing value is reported as a conflict instead.
+  * Department -> equipment.department_id once the Departments feature is
+    deployed and a department of that name exists; until then it's listed
+    under "Left alone" to set by hand. Never a custom field, so it can't
+    clash with the real Department field.
   * Turns on the optional field on the unit (equipment_enabled_fields)
     wherever it sets one, so the value actually shows.
 
@@ -51,7 +55,6 @@ PLATE_NUMBERS = {'025': 'NB9569',
  '805': 'LK 6053'}
 CUSTOM_FIELDS = {'001': [('PM fleet', 'Yes'),
          ('Fire extinguisher', 'Yes'),
-         ('Department', 'Water/Sewer'),
          ('Parking stall', 'Wantage')],
  '002': [('Parking stall', '55')],
  '003': [('Parking stall', '56')],
@@ -151,7 +154,6 @@ CUSTOM_FIELDS = {'001': [('PM fleet', 'Yes'),
          ('Trailer hitch', 'No'),
          ('Seats', '3'),
          ('PM fleet', 'Yes'),
-         ('Department', 'Parks'),
          ('Special equipment', '60/40 Rear Load Garbage Truck w/ Tippers'),
          ('Parking stall', 'Wantage')],
  '190': [('Parking stall', '34')],
@@ -167,8 +169,12 @@ CUSTOM_FIELDS = {'001': [('PM fleet', 'Yes'),
          ('Brake type', 'Air'),
          ('Trailer hitch', 'No'),
          ('Seats', '4'),
-         ('PM fleet', 'Yes'),
-         ('Department', 'Fire')]}
+         ('PM fleet', 'Yes')]}
+
+# Department from the audit. Goes into equipment.department_id (the
+# Departments page) when that column exists and a department of that name
+# is already set up; otherwise it's listed under "Left alone" to set by hand.
+DEPARTMENTS = {'001': 'Water/Sewer', '187': 'Parks', '805': 'Fire'}
 
 # Blanks in EsoFleet that the audit has a value for. Fill-only.
 FILL_BLANKS = {
@@ -240,6 +246,19 @@ def plan(db):
         set_col(u, col, v, "fill blank")
     for (u, col), (old, new) in NAME_FIXES.items():
         set_col(u, col, new, "name fix", allow=lambda cur, old=old: cur == old)
+
+    has_dept = any(c[1] == "department_id" for c in db.execute("PRAGMA table_info(equipment)"))
+    for u, name in DEPARTMENTS.items():
+        row = unit(u)
+        if row is None:
+            continue
+        dept = db.execute("SELECT id FROM departments WHERE name = ? COLLATE NOCASE", (name,)).fetchone() if has_dept else None
+        if dept is None:
+            notes.append(f"{u}: department {name!r} not set (no such department in EsoFleet yet; set it by hand)")
+        elif row["department_id"] is None:
+            changes.append(("col", row["id"], u, "department_id", None, dept[0], f"department {name}"))
+        elif row["department_id"] != dept[0]:
+            notes.append(f"{u}: department kept (audit has {name!r})")
 
     for u, fields in CUSTOM_FIELDS.items():
         row = unit(u)
