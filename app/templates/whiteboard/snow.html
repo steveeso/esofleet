@@ -45,7 +45,7 @@
     <li class="ss-row">
       <span class="ss-unit">{{ u.number }}</span>
       <span class="ss-name">{{ u.common_name or u.ymm }}</span>
-      <span class="ss-gear">{{ u.gear_labels|join(', ') if u.gear_labels else 'Nothing on' }}</span>
+      <span class="ss-gear">{{ u.gear_labels|join(', ') if u.gear_labels else 'Nothing on' }}{% if u.ready %} · <strong class="ss-ready">Winter ops ready</strong>{% endif %}</span>
       <form method="post" action="{{ url_for('whiteboard_snow.remove', equipment_id=u.id) }}">
         <button type="submit" class="btn btn-sm" aria-label="Take {{ u.number }} off the snow list">Remove</button>
       </form>

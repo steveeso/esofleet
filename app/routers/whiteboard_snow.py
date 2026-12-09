@@ -73,7 +73,7 @@ def add():
             already.append(unit["unit_number"])
         else:
             db.execute(
-                "UPDATE wb_snow_units SET kind = ?, gear = '[]' WHERE equipment_id = ?", (kind, unit["id"])
+                "UPDATE wb_snow_units SET kind = ?, gear = '[]', ready = 0 WHERE equipment_id = ?", (kind, unit["id"])
             )
             moved.append(unit["unit_number"])
     db.commit()

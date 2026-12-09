@@ -501,11 +501,15 @@ CREATE INDEX IF NOT EXISTS idx_wb_shop_notes_open ON wb_shop_notes(done_at);
 -- kind picks the group and its ticks (SNOW_KINDS in routers/whiteboard.py):
 -- 'truck' = front plow / belly plow / sander, 'machine' = plow / blower.
 -- gear is a JSON list of the ticked ones, e.g. ["front_plow","sander"].
+-- ready = 1 when someone has said the unit is ready for snow removal. Kept
+-- apart from gear because the dump trucks keep their belly plows on all
+-- winter, so a tick under Belly plow doesn't mean the truck is ready.
 -- Which units are listed is set on the Snow equipment admin page.
 CREATE TABLE IF NOT EXISTS wb_snow_units (
     equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id) ON DELETE CASCADE,
     kind TEXT NOT NULL DEFAULT 'truck',
     gear TEXT NOT NULL DEFAULT '[]',
+    ready INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT,
     updated_by TEXT
 );

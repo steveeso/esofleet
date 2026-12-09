@@ -135,3 +135,57 @@ def test_changes_bump_the_board_revision(client, app):
     assert rev2 > rev
     client.post("/whiteboard/snow/switch", data={"on": "1"})
     assert client.get("/whiteboard/api/rev").get_json()["rev"] > rev2
+
+
+def test_winter_ops_ready_is_its_own_box(client, app):
+    """Dump trucks keep their belly plows on all winter, so gear ticks don't
+    mean ready: Winter ops ready is a separate flag."""
+    _units(app, "060")
+    login(client, "admin")
+    client.post("/whiteboard/snow/add", data={"kind": "truck", "units": "060"})
+    client.post("/whiteboard/snow/switch", data={"on": "1"})
+    snow = _board(client)["snow"]
+    assert snow["ready_label"] == "Winter ops ready"
+    unit = snow["groups"][0]["units"][0]
+    assert unit["ready"] is False
+    url = f"/whiteboard/api/snow/{unit['id']}"
+
+    # A belly plow on doesn't make it ready.
+    r = client.patch(url, json={"gear": "belly_plow", "on": True}).get_json()
+    assert r["unit"]["gear"] == ["belly_plow"] and r["unit"]["ready"] is False
+
+    client.get("/auth/logout")
+    login(client, "viewer")
+    assert client.patch(url, json={"ready": True}).status_code == 403
+    client.get("/auth/logout")
+
+    login(client, "editor")
+    r = client.patch(url, json={"ready": True}).get_json()
+    assert r["unit"]["ready"] is True and r["unit"]["updated_by"] == "editor"
+    assert r["unit"]["gear"] == ["belly_plow"]   # gear untouched
+    assert _board(client)["snow"]["groups"][0]["units"][0]["ready"] is True
+    assert client.patch(url, json={"ready": False}).get_json()["unit"]["ready"] is False
+    client.patch(url, json={"ready": True})
+    client.get("/auth/logout")
+
+    # Moving to another group starts it over, ready flag included.
+    login(client, "admin")
+    client.post("/whiteboard/snow/add", data={"kind": "machine", "units": "060"})
+    assert _board(client)["snow"]["groups"][0]["units"][0]["ready"] is False
+
+
+def test_ready_column_added_to_an_older_database(app):
+    """The live database has wb_snow_units without ready: startup adds it,
+    and units already on the list start not ready."""
+    from app.db import _migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO equipment (unit_number, equipment_type, make, model) VALUES ('070', 'Truck', 'Mack', 'Granite')")
+        db.execute("ALTER TABLE wb_snow_units DROP COLUMN ready")
+        db.execute("INSERT INTO wb_snow_units (equipment_id, kind, gear) "
+                   "SELECT id, 'truck', '[\"belly_plow\"]' FROM equipment WHERE unit_number = '070'")
+        db.commit()
+        _migrate(db)
+        db.commit()
+        row = db.execute("SELECT gear, ready FROM wb_snow_units").fetchone()
+    assert row["ready"] == 0 and row["gear"] == '["belly_plow"]'

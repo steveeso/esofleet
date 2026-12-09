@@ -601,13 +601,16 @@
   // ================= Snow equipment =============================================
   // Winter only (data.snow is null while it's switched off). Each group
   // (Trucks, Machines) has its own ticks; one row per unit showing what's on
-  // it right now. A tap saves at once.
+  // it right now. A tap saves at once. The last, bolder box on each row is
+  // "Winter ops ready": the dump trucks keep their belly plows on all
+  // winter, so the gear ticks alone don't say a truck is ready.
 
   var snowPanel = document.getElementById('wb-snow');
   var snowList = document.getElementById('wb-snow-list');
   var snowCount = document.getElementById('wb-snow-count');
   var snowSaver = { chain: Promise.resolve(), failed: false, el: snowPanel };
   var snowPending = 0;
+  var lastSnow = null;
 
   function snowWho(u) {
     if (!u.updated_by) return '';
@@ -618,8 +621,10 @@
 
   function drawSnow(snow) {
     snowPanel.hidden = !snow;
+    lastSnow = snow;
     if (!snow) return;
-    var groups = snow.groups || [], total = 0, ready = 0;
+    var groups = snow.groups || [];
+    var readyLabel = snow.ready_label || 'Winter ops ready';
     snowList.textContent = '';
     if (!groups.length) snowList.appendChild(el('div', 'wb-side-empty', 'No units on the list yet.'));
     groups.forEach(function (grp) {
@@ -628,19 +633,28 @@
       var head = el('div', 'wb-snow-row wb-snow-head');
       head.appendChild(el('span', 'wb-snow-gtitle', grp.title));
       grp.gear.forEach(function (g) { head.appendChild(el('span', 'wb-snow-col', g.label)); });
+      head.appendChild(el('span', 'wb-snow-col wb-snow-col-ready', readyLabel));
       box.appendChild(head);
       grp.units.forEach(function (u) {
-        total++;
-        if (u.gear.length) ready++;
-        box.appendChild(snowRow(u, grp));
+        box.appendChild(snowRow(u, grp, readyLabel));
       });
       snowList.appendChild(box);
     });
-    snowCount.textContent = total ? ready + '/' + total : '';
-    snowCount.title = ready + ' of ' + total + ' units have something on';
+    drawCount();
   }
 
-  function snowRow(u, grp) {
+  // Header count: how many units are marked Winter ops ready.
+  function drawCount() {
+    if (!lastSnow) return;
+    var total = 0, ready = 0;
+    (lastSnow.groups || []).forEach(function (grp) {
+      grp.units.forEach(function (u) { total++; if (u.ready) ready++; });
+    });
+    snowCount.textContent = total ? ready + '/' + total + ' ready' : '';
+    snowCount.title = ready + ' of ' + total + ' units marked ' + (lastSnow.ready_label || 'Winter ops ready').toLowerCase();
+  }
+
+  function snowRow(u, grp, readyLabel) {
     var row = el('div', 'wb-snow-row');
     row.title = snowWho(u);
     var name = el('a', 'wb-snow-unit');
@@ -660,7 +674,33 @@
       b.addEventListener('click', function () { setGear(u, g.key, u.gear.indexOf(g.key) < 0, b); });
       row.appendChild(b);
     });
+    var r = el('button', 'wb-snow-tick wb-snow-ready', '');
+    r.type = 'button';
+    r.setAttribute('aria-label', u.number + ' ' + readyLabel);
+    r.title = readyLabel;
+    r.disabled = !canEdit;
+    showTick(r, !!u.ready);
+    r.addEventListener('click', function () { setReady(u, !u.ready, r); });
+    row.appendChild(r);
+    row.classList.toggle('is-ready', !!u.ready);
     return row;
+  }
+
+  function setReady(u, on, b) {
+    function apply(state) {
+      u.ready = state;
+      showTick(b, state);
+      b.parentNode.classList.toggle('is-ready', state);
+      drawCount();
+    }
+    apply(on);
+    snowPending++;
+    WB.enqueue(snowSaver, function () {
+      return WB.withRetry(snowSaver, function () { return WB.api('PATCH', URLS.snow + '/' + u.id, { ready: on }); })
+        .then(function (data) { if (data.unit) { u.updated_by = data.unit.updated_by; u.updated_at = data.unit.updated_at; } })
+        .catch(function () { apply(!on); })
+        .then(function () { snowPending--; });
+    });
   }
 
   function showTick(b, on) {
