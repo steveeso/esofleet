@@ -17,11 +17,12 @@ def fleet(app):
     with app.app_context():
         db = get_db()
         ids = {}
-        ids["pw"] = db.execute("INSERT INTO departments (name) VALUES ('Public Works')").lastrowid
+        # Public Works and Fire come from the starting list (db.py).
+        ids["pw"] = db.execute("SELECT id FROM departments WHERE name = 'Public Works'").fetchone()[0]
+        ids["fire"] = db.execute("SELECT id FROM departments WHERE name = 'Fire'").fetchone()[0]
         ids["water"] = db.execute(
             "INSERT INTO departments (name, parent_id) VALUES ('Water', ?)", (ids["pw"],)
         ).lastrowid
-        ids["fire"] = db.execute("INSERT INTO departments (name) VALUES ('Fire')").lastrowid
         for unit, etype, dept, category in (
             ("101", "Heavy Truck Equipment", ids["water"], "Vac truck"),
             ("202", "Heavy Truck Equipment", ids["fire"], None),
@@ -125,7 +126,7 @@ def test_departments_page_counts_nested_units(client, fleet):
     login(client, "viewer")
     page = client.get("/departments/").get_data(as_text=True)
     assert "Public Works" in page and "Water" in page and "Fire" in page
-    assert "(0 direct)" in page   # Public Works: 1 unit, all of it via Water
+    assert "1 <span class=\"muted\">(0 direct)</span>" in page   # Public Works: 1 unit, via Water
     assert "1 unit with no department yet" in page
     assert "Add</button>" not in page   # viewers can't change the list
 
@@ -162,7 +163,41 @@ def test_departments_add_rename_move_and_remove(client, app, fleet):
 
 def test_viewers_cannot_change_departments(client, app, fleet):
     login(client, "viewer")
-    resp = client.post("/departments/new", data={"name": "Parks"})
+    resp = client.post("/departments/new", data={"name": "Cemetery"})
     assert resp.status_code in (302, 403)
     with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM departments WHERE name = 'Parks'").fetchone()[0] == 0
+        assert get_db().execute("SELECT COUNT(*) FROM departments WHERE name = 'Cemetery'").fetchone()[0] == 0
+
+
+def test_starting_departments_and_audited_units(app):
+    """The seed adds the starting list once, fills only empty departments,
+    and never runs again (so a removed department stays removed)."""
+    from app.db import _migrate
+
+    with app.app_context():
+        db = get_db()
+        tree = {r["name"]: r for r in db.execute(
+            "SELECT d.name, p.name AS parent FROM departments d LEFT JOIN departments p ON p.id = d.parent_id"
+        )}
+        assert {n: r["parent"] for n, r in tree.items()} == {
+            "Public Works": None, "Utilities (Water/Sewer)": "Public Works",
+            "Roads": "Public Works", "Parks": "Public Works", "Fire": None,
+        }
+
+        fire = db.execute("SELECT id FROM departments WHERE name = 'Fire'").fetchone()[0]
+        for unit, dept in (("001", None), ("187", fire), ("805", None)):
+            db.execute(
+                "INSERT INTO equipment (unit_number, equipment_type, make, model, department_id) VALUES (?, 'Boat', 'A', 'B', ?)",
+                (unit, dept),
+            )
+        db.execute("DELETE FROM schema_migrations WHERE name = '0013_seed_departments'")
+        db.execute("DELETE FROM departments WHERE name = 'Roads'")
+        _migrate(db)
+        got = dict(db.execute(
+            "SELECT e.unit_number, d.name FROM equipment e LEFT JOIN departments d ON d.id = e.department_id"
+        ).fetchall())
+        assert got == {"001": "Utilities (Water/Sewer)", "187": "Fire", "805": "Fire"}
+
+        db.execute("DELETE FROM departments WHERE name = 'Parks'")
+        _migrate(db)
+        assert db.execute("SELECT COUNT(*) FROM departments WHERE name = 'Parks'").fetchone()[0] == 0
