@@ -25,6 +25,7 @@
   var filterEl = document.getElementById('wb-filter');
   var addBtn = document.getElementById('wb-add');
   var canEdit = root.dataset.canEdit === '1';
+  if (!canEdit) root.classList.add('wb-readonly');
   // The job detail page reuses this script for its one job's row.
   var jobMode = root.dataset.jobId ? parseInt(root.dataset.jobId, 10) : null;
   var hooks = {};   // set by detail.js: onLoad(data, row), onDone(row)
@@ -299,6 +300,10 @@
     });
     doneBtn.addEventListener('blur', function () { disarmDone(row); });
 
+    // Tap the row's left side or any empty space on it to open the job.
+    // Buttons, links, boxes and the description keep doing their own thing.
+    r.addEventListener('click', function (e) { openFromRow(row, e); });
+
     r.addEventListener('focusout', function () {
       setTimeout(function () {
         if (r.contains(document.activeElement) || (popFor && popFor.row === row)) return;
@@ -313,10 +318,30 @@
     });
   }
 
+  function canOpen(row) { return !!row.id && !row.blank && !jobMode; }
+
+  function openFromRow(row, e) {
+    if (!canOpen(row) || e.defaultPrevented || e.button !== 0) return;
+    var t = e.target;
+    // The unit box opens the job when it can't be typed in (view-only, or a
+    // later job for the same unit, where the number is hidden).
+    var unitOpens = t === row.ui.unitIn && (t.readOnly || row.el.classList.contains('wb-cont'));
+    if (!unitOpens && t.closest('a, button, input, textarea, select, label')) return;
+    // The description is tapped to edit it; for view-only users it opens the job.
+    if (canEdit && t.closest('.wb-desc-view')) return;
+    // Dragging to select text isn't a tap.
+    var sel = window.getSelection && window.getSelection();
+    if (sel && !sel.isCollapsed && String(sel).trim()) return;
+    var url = jobUrl(row.id);
+    if (e.ctrlKey || e.metaKey) { window.open(url, '_blank'); return; }
+    location.href = url;
+  }
+
   /* The empty top row has been written in: from now on it's a normal job. */
   function settle(row) {
     row.blank = false;
     row.el.classList.remove('wb-blank');
+    row.el.classList.toggle('wb-openable', canOpen(row));
     row.ui.unitIn.placeholder = 'Unit #';
     row.ui.desc.placeholder = "What's wrong?";
   }
@@ -401,6 +426,7 @@
   function drawFoot(row) {
     var job = row.job, ui = row.ui;
     ui.openA.hidden = !row.id || jobMode;
+    row.el.classList.toggle('wb-openable', canOpen(row));
     if (row.id) ui.openA.href = jobUrl(row.id);
     ui.openA.textContent = (job.sketch_count ? '✎ ' : '') +
       (job.note_count ? job.note_count + (job.note_count === 1 ? ' note ›' : ' notes ›') : 'Details ›');

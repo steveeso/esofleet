@@ -46,6 +46,14 @@
 }
 .wb-row.wb-flash { animation: wb-flash 2s ease-out; }
 @keyframes wb-flash { from { background: #FFF3B0; } to { background: transparent; } }
+/* A saved job: its left side and empty space open the job page. */
+.wb-row.wb-openable { cursor: pointer; }
+.wb-row.wb-openable:hover:not(.wb-active) { background: #F7FAFB; }
+.wb-row.wb-openable .wb-unit-sub { cursor: pointer; }
+.wb-row.wb-openable .wb-unit-in:read-only,
+.wb-row.wb-openable.wb-cont .wb-unit-in:not(:focus) { cursor: pointer; }
+.wb-row.wb-openable .wb-desc-view { cursor: text; }
+.wb-readonly .wb-row.wb-openable .wb-desc-view { cursor: pointer; }
 
 .wb-c { min-width: 0; }
 .wb-unit-in, .wb-desc {
