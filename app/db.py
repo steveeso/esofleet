@@ -122,6 +122,11 @@ def _migrate(db):
     _grant_new_permission(db, "0012_grant_whiteboard_statuses", "whiteboard.statuses")
     _ensure_board_revision_triggers(db)
     _refresh_warehouse_location_text(db)
+    # Equipment Table filters: each unit's department (see the departments
+    # table) and a free-text category. Nullable: every unit starts with
+    # neither until someone fills them in.
+    _ensure_column(db, "equipment", "department_id", "INTEGER REFERENCES departments(id) ON DELETE SET NULL")
+    _ensure_column(db, "equipment", "category", "TEXT")
 
     db.commit()
 

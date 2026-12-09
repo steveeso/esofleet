@@ -12,6 +12,7 @@ from ..vpic import decode_vin, decode_vins_batch, is_valid_vin
 from .auth import login_required, permission_required
 from .catalog import get_linked_tree
 from .comments import comments_for
+from .departments import department_tree, descendant_ids
 
 bp = Blueprint("equipment", __name__, url_prefix="/equipment")
 
@@ -105,8 +106,18 @@ TABLE_SORT_COLUMNS = {
     "status": "status",
     "assigned": "assigned_to IS NULL, assigned_to",
     "notes": "notes IS NULL, notes",
+    "name": "common_name IS NULL OR common_name = '', common_name",
+    # Critical, High, then Standard (NULL means Standard).
+    "priority": "CASE priority WHEN 'Critical' THEN 0 WHEN 'High' THEN 1 ELSE 2 END",
+    "category": "category IS NULL OR category = '', category COLLATE NOCASE",
+    # Departments sort by name; nesting isn't reflected in the sort.
+    "department": "department_id IS NULL, (SELECT name FROM departments d WHERE d.id = department_id) COLLATE NOCASE",
 }
 TABLE_DEFAULT_SORT = "unit"
+# Units that belong to more than one type keep one main equipment_type and
+# list the rest as "Additional type" custom fields; the table's Type filter
+# matches either.
+ADDITIONAL_TYPE_LABEL = "Additional type"
 
 
 def _status_filter(query, params, status):
@@ -138,9 +149,71 @@ def table():
         (RETIRED,),
     ).fetchall()
 
+    # Column picker and filters run in the browser (choices are saved there
+    # too), so the page just needs each unit's groups and the option lists.
+    extra_types = {}
+    for row in db.execute(
+        "SELECT equipment_id, TRIM(value) AS value FROM equipment_custom_fields"
+        " WHERE label = ? COLLATE NOCASE AND TRIM(COALESCE(value, '')) != ''"
+        " ORDER BY equipment_id, sort_order, id",
+        (ADDITIONAL_TYPE_LABEL,),
+    ):
+        extra_types.setdefault(row["equipment_id"], []).append(row["value"])
+    tags = {}
+    for row in db.execute("SELECT equipment_id, tag FROM equipment_tags ORDER BY tag COLLATE NOCASE"):
+        tags.setdefault(row["equipment_id"], []).append(row["tag"])
+
+    departments = department_tree(db)
+    dept_by_id = {d["id"]: d for d in departments}
+
+    def _sorted_options(values, known):
+        seen = {v for v in values if v}
+        return [v for v in known if v in seen] + sorted(seen - set(known), key=str.lower)
+
+    rows = []
+    for item in items:
+        dept = dept_by_id.get(item["department_id"])
+        rows.append({
+            "item": item,
+            "types": [item["equipment_type"]] + [
+                t for t in extra_types.get(item["id"], []) if t != item["equipment_type"]
+            ],
+            "extra_types": extra_types.get(item["id"], []),
+            "tags": tags.get(item["id"], []),
+            "department": dept,
+            # The unit's department and every one it sits inside, so a
+            # Public Works filter matches a unit in Water.
+            "department_ids": (dept["ancestor_ids"] + [dept["id"]]) if dept else [],
+        })
+
+    options = {
+        "type": _sorted_options([t for r in rows for t in r["types"]], EQUIPMENT_TYPES),
+        "category": _sorted_options([i["category"] for i in items], []),
+        "tag": sorted({t for r in rows for t in r["tags"]}, key=str.lower),
+        "status": _sorted_options([i["status"] for i in items], FLEET_STATUSES),
+        "fuel": _sorted_options([i["fuel_type"] for i in items], FUEL_TYPES),
+    }
+    has_blank = {
+        "department": any(not r["department"] for r in rows),
+        "category": any(not i["category"] for i in items),
+        "fuel": any(not i["fuel_type"] for i in items),
+        "tag": any(not r["tags"] for r in rows),
+    }
+
+    # Links from a unit's page or the Departments page (?department=3,
+    # ?category=Pickup, ?type=Boat) replace the saved filters with just
+    # that one; the page then saves it like any other filter change.
+    preset = {}
+    for key in ("department", "category", "type", "tag", "status", "fuel"):
+        value = request.args.get(key, "").strip()
+        if value:
+            preset[key] = [value]
+
     return render_template(
         "equipment/table.html",
-        items=items, sort=sort, dir=direction, q=request.args.get("q", ""),
+        rows=rows, items=items, sort=sort, dir=direction, q=request.args.get("q", ""),
+        departments=departments, options=options, has_blank=has_blank, preset=preset,
+        user_id=g.user["id"],
     )
 
 
@@ -939,6 +1012,9 @@ def detail(equipment_id):
         meter_chart=_meter_chart(meter_readings),
         comments=comments_for(db, equipment_id=equipment_id),
         board_jobs=_board_jobs(db, equipment_id),
+        department_path=next(
+            (d["path"] for d in department_tree(db) if d["id"] == item["department_id"]), None
+        ),
     )
 
 
@@ -964,7 +1040,31 @@ def _read_equipment_form(form):
         "tags_text": form.get("tags", ""),
         # Standard is stored as NULL, same as a unit that predates the field.
         "priority": form.get("priority") if form.get("priority") in ("Critical", "High") else None,
+        "department_id": _department_id_from_form(form.get("department_id")),
+        "category": " ".join(form.get("category", "").split()) or None,
     }
+
+
+def _department_id_from_form(raw):
+    try:
+        department_id = int(raw)
+    except (TypeError, ValueError):
+        return None
+    row = get_db().execute("SELECT id FROM departments WHERE id = ?", (department_id,)).fetchone()
+    return row["id"] if row else None
+
+
+def _category_options(db):
+    """Categories already in use, for the form's suggestions and the
+    Equipment Table filter. Free text, like equipment type's list grows."""
+    return [r[0] for r in db.execute(
+        "SELECT DISTINCT category FROM equipment WHERE category IS NOT NULL AND category != ''"
+        " ORDER BY category COLLATE NOCASE"
+    )]
+
+
+def _form_lists(db):
+    return {"departments": department_tree(db), "categories": _category_options(db)}
 
 
 @bp.route("/new", methods=("GET", "POST"))
@@ -982,12 +1082,13 @@ def new():
                 cur = db.execute(
                     """INSERT INTO equipment
                        (unit_number, equipment_type, make, model, meter_type, status,
-                        common_name, priority, status_changed_at, status_changed_by)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)""",
+                        common_name, priority, department_id, category,
+                        status_changed_at, status_changed_by)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)""",
                     (
                         data["unit_number"], data["equipment_type"], data["make"], data["model"],
                         data["meter_type"], data["status"], data["common_name"], data["priority"],
-                        _current_username(),
+                        data["department_id"], data["category"], _current_username(),
                     ),
                 )
                 _save_tags(db, cur.lastrowid, _parse_tags(data["tags_text"]))
@@ -1005,12 +1106,14 @@ def new():
             "equipment/form.html", item=data, statuses=STATUSES, custom_fields=[],
             enabled_fields=set(), optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
             meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="new",
+            **_form_lists(get_db()),
         )
 
     return render_template(
         "equipment/form.html", item={}, statuses=STATUSES, custom_fields=[],
         enabled_fields=set(), optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
         meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="new",
+        **_form_lists(get_db()),
     )
 
 
@@ -1033,11 +1136,13 @@ def edit(equipment_id):
                 db.execute(
                     """UPDATE equipment SET
                         unit_number=?, equipment_type=?, make=?, model=?, meter_type=?,
-                        common_name=?, priority=?, updated_at=datetime('now')
+                        common_name=?, priority=?, department_id=?, category=?,
+                        updated_at=datetime('now')
                        WHERE id=?""",
                     (
                         data["unit_number"], data["equipment_type"], data["make"], data["model"],
-                        data["meter_type"], data["common_name"], data["priority"], equipment_id,
+                        data["meter_type"], data["common_name"], data["priority"],
+                        data["department_id"], data["category"], equipment_id,
                     ),
                 )
                 set_unit_status(db, equipment_id, data["status"])
@@ -1057,6 +1162,7 @@ def edit(equipment_id):
             "equipment/form.html", item=data, statuses=STATUSES, custom_fields=custom_fields,
             enabled_fields=enabled_fields, optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
             meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="edit",
+            **_form_lists(db),
         )
 
     item = dict(item)
@@ -1065,6 +1171,7 @@ def edit(equipment_id):
         "equipment/form.html", item=item, statuses=STATUSES, custom_fields=custom_fields,
         enabled_fields=enabled_fields, optional_fields=OPTIONAL_FIELDS, optional_field_labels=OPTIONAL_FIELD_LABELS,
         meter_types=METER_TYPES, fuel_types=FUEL_TYPES, equipment_types=EQUIPMENT_TYPES, priorities=PRIORITIES, mode="edit",
+        **_form_lists(db),
     )
 
 

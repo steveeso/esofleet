@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Departments{% endblock %}
+
+{% macro parent_select(choices, selected, field_id) %}
+<select name="parent_id" id="{{ field_id }}">
+  <option value="" {{ 'selected' if not selected }}>— top level —</option>
+  {% for p in choices %}
+  <option value="{{ p.id }}" {{ 'selected' if selected == p.id }}>{{ p.path }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Departments</h1>
+    <div class="subtitle">The groups units belong to. A department can sit inside another one: filtering the Equipment Table on a department also shows the units in the departments inside it.</div>
+  </div>
+  <div class="actions">
+    <a href="{{ url_for('equipment.table') }}" class="btn">Equipment Table</a>
+  </div>
+</div>
+
+{% if can('equipment.edit') %}
+<form method="post" action="{{ url_for('departments.create') }}" class="panel dept-add">
+  <div class="field">
+    <label for="new-name">New department</label>
+    <input type="text" id="new-name" name="name" maxlength="60" placeholder="e.g. Water" required>
+  </div>
+  <div class="field">
+    <label for="new-parent">Inside</label>
+    {{ parent_select(tree, None, 'new-parent') }}
+  </div>
+  <button type="submit" class="btn btn-primary">Add</button>
+</form>
+{% endif %}
+
+<div class="panel">
+  {% if tree %}
+  <table class="dept-table">
+    <thead>
+      <tr>
+        <th>Department</th>
+        <th class="num">Units</th>
+        {% if can('equipment.edit') %}<th>Change</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in tree %}
+      <tr>
+        <td><span class="dept-name" style="padding-left: {{ d.depth * 22 }}px;">{% if d.depth %}<span class="muted">↳ </span>{% endif %}<a href="{{ url_for('equipment.table', department=d.id) }}" title="Show these units on the Equipment Table">{{ d.name }}</a></span></td>
+        <td class="num" title="{{ d.direct_units }} directly in {{ d.name }}">{{ d.all_units }}{% if d.all_units != d.direct_units %} <span class="muted">({{ d.direct_units }} direct)</span>{% endif %}</td>
+        {% if can('equipment.edit') %}
+        <td>
+          <details class="dept-edit">
+            <summary class="btn btn-sm">Edit</summary>
+            <form method="post" action="{{ url_for('departments.edit', department_id=d.id) }}" class="dept-edit-form">
+              <input type="text" name="name" value="{{ d.name }}" maxlength="60" required aria-label="Name">
+              <label>Inside {{ parent_select(d.parent_choices, d.parent_id, 'parent-' ~ d.id) }}</label>
+              <button type="submit" class="btn btn-sm btn-primary">Save</button>
+            </form>
+            <form method="post" action="{{ url_for('departments.delete', department_id=d.id) }}"
+                  onsubmit='return confirm({{ ("Remove " ~ d.name ~ "? Its units will have no department, and any departments inside it move up a level.")|tojson }});'>
+              <button type="submit" class="btn btn-sm btn-danger">Remove</button>
+            </form>
+          </details>
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if unassigned %}<p class="muted dept-footnote">{{ unassigned }} unit{{ 's' if unassigned != 1 }} with no department yet. Pick one on each unit's Edit page.</p>{% endif %}
+  {% else %}
+  <div class="empty-state">
+    <h3>No departments yet</h3>
+    <div>Add one above, then pick it on each unit's Edit page.</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
