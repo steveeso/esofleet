@@ -543,13 +543,14 @@ html.wb-sk-open, html.wb-sk-open body { overflow: hidden; }
 .ss-unit { font-weight: 800; min-width: 48px; }
 .ss-name { flex: 1; color: var(--color-ink-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-gear { font-size: 13px; color: var(--color-ink-muted); }
+.ss-ready { color: #166534; }
 .ss-takes { font-size: 13px; font-weight: 400; color: var(--color-ink-muted); margin-left: 8px; }
 
 /* Snow equipment panel (winter only). */
 .wb-snow-panel .wb-side-title { background: #E6F0FA; color: #1D4F8F; }
 .wb-snow-group + .wb-snow-group { margin-top: 12px; }
 .wb-snow-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--cols, 3), 52px); gap: 4px;
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--cols, 3), 52px) 66px; gap: 4px;
   align-items: center; padding: 3px 0; border-top: 1px solid #EEF1F3;
 }
 .wb-snow-head { border-top: 0; align-items: end; padding-bottom: 2px; }
@@ -567,4 +568,10 @@ html.wb-sk-open, html.wb-sk-open body { overflow: hidden; }
 }
 .wb-snow-tick.on { background: #2563EB; border-color: #2563EB; }
 .wb-snow-tick:disabled { cursor: default; }
+/* Winter ops ready: the bolder last box. Green, not blue, so it can't be
+   mistaken for one more gear tick. */
+.wb-snow-col-ready { color: #166534; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.66rem; }
+.wb-snow-tick.wb-snow-ready { height: 46px; font-size: 1.6rem; border: 3px solid #166534; margin-left: 6px; }
+.wb-snow-tick.wb-snow-ready.on { background: #16A34A; border-color: #166534; }
+.wb-snow-row.is-ready .wb-snow-unit strong { color: #166534; }
 .wb-snow-setup { display: block; margin-top: 10px; font-size: 0.82rem; text-align: center; }

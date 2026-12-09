@@ -1052,6 +1052,9 @@ SNOW_KINDS = {
     "machine": ("Machines", [("plow", "Plow"), ("blower", "Blower")]),
 }
 SNOW_SETTING = "snow_panel"
+# The bold last box on each row. Separate from the gear ticks: a dump truck
+# keeps its belly plow on all winter, so ticks alone don't mean it's ready.
+SNOW_READY_LABEL = "Winter ops ready"
 
 
 def setting(db, key, default=None):
@@ -1074,7 +1077,7 @@ def _gear_list(raw, kind):
 
 def snow_units(db):
     rows = db.execute(
-        """SELECT e.*, s.kind, s.gear, s.updated_at AS gear_updated_at, s.updated_by AS gear_updated_by,
+        """SELECT e.*, s.kind, s.gear, s.ready AS snow_ready, s.updated_at AS gear_updated_at, s.updated_by AS gear_updated_by,
                   (SELECT COUNT(*) FROM wb_jobs j WHERE j.equipment_id = e.id AND j.done_at IS NULL) AS open_jobs
            FROM wb_snow_units s JOIN equipment e ON e.id = s.equipment_id
            ORDER BY CAST(e.unit_number AS INTEGER), e.unit_number"""
@@ -1086,6 +1089,7 @@ def snow_units(db):
         unit.update({
             "kind": kind,
             "gear": _gear_list(r["gear"], kind),
+            "ready": bool(r["snow_ready"]),
             "updated_at": r["gear_updated_at"],
             "updated_by": r["gear_updated_by"],
             "open_jobs": r["open_jobs"],
@@ -1108,18 +1112,28 @@ def snow_groups(db):
 
 def snow_panel(db):
     """None while the section is switched off (summer)."""
-    return {"groups": snow_groups(db)} if snow_enabled(db) else None
+    return {"groups": snow_groups(db), "ready_label": SNOW_READY_LABEL} if snow_enabled(db) else None
 
 
 @bp.route("/api/snow/<int:equipment_id>", methods=("PATCH",))
 @permission_required(EDIT, json=True)
 def api_snow_gear(equipment_id):
-    """Tick or untick one thing on a unit: {"gear": "sander", "on": true}."""
+    """Tick or untick one thing on a unit: {"gear": "sander", "on": true},
+    or the Winter ops ready box: {"ready": true}."""
     db = get_db()
     row = db.execute("SELECT * FROM wb_snow_units WHERE equipment_id = ?", (equipment_id,)).fetchone()
     if row is None:
         abort(404)
     data = request.get_json(silent=True) or {}
+    if "ready" in data:
+        db.execute(
+            """UPDATE wb_snow_units SET ready = ?, updated_at = datetime('now'), updated_by = ?
+               WHERE equipment_id = ?""",
+            (1 if data.get("ready") else 0, _username(), equipment_id),
+        )
+        db.commit()
+        unit = next((u for u in snow_units(db) if u["id"] == equipment_id), None)
+        return {"ok": True, "unit": unit}
     kind = row["kind"] if row["kind"] in SNOW_KINDS else "truck"
     keys = [k for k, _ in SNOW_KINDS[kind][1]]
     key = data.get("gear")

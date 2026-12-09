@@ -115,6 +115,9 @@ def _migrate(db):
     # Sketches on job notes and shop notes. Nullable: no note has one yet.
     _ensure_column(db, "wb_job_notes", "sketch", "TEXT")
     _ensure_column(db, "wb_shop_notes", "sketch", "TEXT")
+    # Snow equipment "Winter ops ready" flag. 0 for every unit already on
+    # the list: nobody has said any of them is ready yet.
+    _ensure_column(db, "wb_snow_units", "ready", "INTEGER NOT NULL DEFAULT 0")
     # Status admin screen (stage 7): editors get it, like every new permission.
     _grant_new_permission(db, "0012_grant_whiteboard_statuses", "whiteboard.statuses")
     _ensure_board_revision_triggers(db)

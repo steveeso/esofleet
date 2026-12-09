@@ -169,6 +169,8 @@
 
   // Snow equipment (winter only): each unit with what's on it, lit up.
   // Short letters with a key under the group title keep it to a glance.
+  // Only Winter ops ready lights a unit up (green, with a big READY): the
+  // dump trucks keep their belly plows on all winter, so gear alone isn't it.
   function drawSnow() {
     snowPanel.hidden = !data.snow;
     snowEl.textContent = '';
@@ -180,10 +182,11 @@
       var head = el('div', 'tv-snow-head');
       head.appendChild(el('span', 'tv-snow-title', grp.title));
       head.appendChild(el('span', 'tv-snow-key', grp.gear.map(function (x) { return x.label; }).join(' · ')));
+      head.appendChild(el('span', 'tv-snow-key-ready', '✓ = ' + (data.snow.ready_label || 'Winter ops ready')));
       g.appendChild(head);
       var grid = el('div', 'tv-snow-grid');
       grp.units.forEach(function (u) {
-        var cell = el('div', 'tv-snow-unit' + (u.gear.length ? ' tv-snow-ready' : ''));
+        var cell = el('div', 'tv-snow-unit' + (u.ready ? ' tv-snow-ready' : ''));
         var num = el('span', 'tv-snow-num', u.number);
         if (u.status === 'out_of_service') num.appendChild(el('span', 'tv-snow-oos', 'OOS'));
         cell.appendChild(num);
@@ -194,6 +197,9 @@
           gear.appendChild(b);
         });
         cell.appendChild(gear);
+        var rd = el('span', 'tv-snow-rd' + (u.ready ? ' on' : ''), u.ready ? '✓' : '');
+        rd.title = data.snow.ready_label || 'Winter ops ready';
+        cell.appendChild(rd);
         grid.appendChild(cell);
       });
       g.appendChild(grid);
