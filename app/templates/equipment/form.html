@@ -56,6 +56,25 @@
     <div></div>
 
     <div class="field">
+      <label for="department_id">Department</label>
+      <select id="department_id" name="department_id">
+        <option value="" {{ 'selected' if not item.get('department_id') }}>— none —</option>
+        {% for d in departments %}
+        <option value="{{ d.id }}" {{ 'selected' if item.get('department_id') == d.id }}>{{ d.path }}</option>
+        {% endfor %}
+      </select>
+      <div class="hint">Pick the most specific one: a unit in Water also counts as Public Works. <a href="{{ url_for('departments.index') }}" target="_blank">Manage departments</a></div>
+    </div>
+    <div class="field">
+      <label for="category">Category</label>
+      <input type="text" id="category" name="category" value="{{ item.get('category') or '' }}" list="category-options" maxlength="60" placeholder="e.g. Pickup">
+      <datalist id="category-options">
+        {% for c in categories %}<option value="{{ c }}">{% endfor %}
+      </datalist>
+      <div class="hint">Your own grouping, separate from equipment type. Pick one already in use or type a new one.</div>
+    </div>
+
+    <div class="field">
       <label for="status">Status *</label>
       <select id="status" name="status">
         {% for s in statuses %}

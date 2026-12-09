@@ -1,81 +1,162 @@
 {% extends "base.html" %}
 {% block title %}Equipment Table{% endblock %}
 
-{% macro sort_th(key, label, th_class='') %}
-{% set next_dir = 'desc' if sort == key and dir == 'asc' else 'asc' %}
-<th class="{{ th_class }}"><a href="{{ url_for('equipment.table', sort=key, dir=next_dir) }}" class="sort-link">{{ label }}{% if sort == key %}<span class="sort-arrow">{{ '▲' if dir == 'asc' else '▼' }}</span>{% endif %}</a></th>
+{#- Every column the table can show: key, header, sort key (None = not
+    sortable), shown by default on a wide screen, shown by default on a
+    phone. Unit is always shown. Which ones are on is picked with the
+    Columns menu and saved in this browser. -#}
+{% set columns = [
+  ('unit', 'Unit', 'unit', true, true),
+  ('name', 'Name', 'name', true, false),
+  ('type', 'Type', 'type', true, true),
+  ('other_types', 'Additional types', None, false, false),
+  ('department', 'Department', 'department', true, false),
+  ('category', 'Category', 'category', true, false),
+  ('tags', 'Tags', None, false, false),
+  ('equipment', 'Equipment', 'equipment', true, true),
+  ('serial', 'Serial number', 'serial', true, false),
+  ('registration', 'Registration number', 'registration', true, false),
+  ('plate', 'License plate', 'plate', true, false),
+  ('fuel', 'Fuel type', 'fuel', true, false),
+  ('engine_size', 'Engine size', 'engine_size', true, false),
+  ('engine_configuration', 'Engine configuration', 'engine_configuration', true, false),
+  ('factory_gvw', 'Factory GVW', 'factory_gvw', true, false),
+  ('meter', 'Meter', 'meter', true, true),
+  ('status', 'Status', 'status', true, true),
+  ('priority', 'Priority', 'priority', false, false),
+  ('assigned', 'Assigned to', 'assigned', true, false),
+  ('notes', 'Notes', 'notes', true, false),
+] %}
+
+{% macro sort_th(key, label, sort_key) %}
+{% if sort_key %}
+{% set next_dir = 'desc' if sort == sort_key and dir == 'asc' else 'asc' %}
+<th data-col="{{ key }}"><a href="{{ url_for('equipment.table', sort=sort_key, dir=next_dir) }}" class="sort-link">{{ label }}{% if sort == sort_key %}<span class="sort-arrow">{{ '▲' if dir == 'asc' else '▼' }}</span>{% endif %}</a></th>
+{% else %}
+<th data-col="{{ key }}">{{ label }}</th>
+{% endif %}
+{% endmacro %}
+
+{% macro filter_menu(key, label, choices, blank_label=None) %}
+{#- choices: list of (value, label, depth) -#}
+<details class="menu" data-filter="{{ key }}">
+  <summary class="btn">{{ label }}<span class="menu-count" hidden></span> <span class="menu-caret">▾</span></summary>
+  <div class="menu-panel">
+    <div class="menu-head"><span>Show only</span><button type="button" class="link-btn" data-clear-filter="{{ key }}">Clear</button></div>
+    {% for value, text, depth in choices %}
+    <label class="menu-option" style="padding-left: {{ 10 + depth * 18 }}px;"><input type="checkbox" value="{{ value }}"> {{ text }}</label>
+    {% endfor %}
+    {% if blank_label %}
+    <label class="menu-option menu-option-blank"><input type="checkbox" value="__none__"> {{ blank_label }}</label>
+    {% endif %}
+    {% if not choices %}<div class="menu-empty muted">None set on any unit yet.</div>{% endif %}
+  </div>
+</details>
 {% endmacro %}
 
 {% block content %}
 <div class="page-header">
   <div>
     <h1>Equipment Table</h1>
-    <div class="subtitle">The whole fleet in one flat, sortable table, every field at a glance</div>
+    <div class="subtitle">The whole fleet in one sortable table. Your columns and filters are remembered in this browser.</div>
   </div>
   <div class="actions">
+    <a href="{{ url_for('departments.index') }}" class="btn">Departments</a>
     <a href="{{ url_for('equipment.export_csv', sort=sort, dir=dir) }}" class="btn">Export CSV</a>
   </div>
 </div>
 
 {% if items %}
-<div class="filter-bar">
+<div class="filter-bar eq-table-controls">
   <div class="search-clear-wrap">
-    <input type="text" id="equipment-table-search" placeholder="Search unit, type, make, model, serial, registration, fuel, engine, assignee, notes…" value="{{ q }}">
+    <input type="text" id="equipment-table-search" placeholder="Search unit, name, type, department, make, model, serial, tags, notes…" value="{{ q }}">
     <button type="button" class="search-clear" data-clear-target="equipment-table-search" aria-label="Clear search" hidden>&times;</button>
   </div>
-  <label class="col-toggle"><input type="checkbox" id="show-all-columns"> Show all columns</label>
+
+  <details class="menu" id="column-menu">
+    <summary class="btn">Columns <span class="menu-caret">▾</span></summary>
+    <div class="menu-panel">
+      <div class="menu-head"><span>Show columns</span><span><button type="button" class="link-btn" id="columns-all">All</button> · <button type="button" class="link-btn" id="columns-reset">Default</button></span></div>
+      {% for key, label, _s, _d, _m in columns if key != 'unit' %}
+      <label class="menu-option"><input type="checkbox" data-col-toggle="{{ key }}"> {{ label }}</label>
+      {% endfor %}
+    </div>
+  </details>
+
+  {% set type_choices = [] %}{% for t in options.type %}{% set _ = type_choices.append((t, t, 0)) %}{% endfor %}
+  {{ filter_menu('type', 'Type', type_choices) }}
+  {% set dept_choices = [] %}{% for d in departments %}{% set _ = dept_choices.append((d.id, d.name, d.depth)) %}{% endfor %}
+  {{ filter_menu('department', 'Department', dept_choices, '(no department)' if has_blank.department) }}
+  {% set cat_choices = [] %}{% for c in options.category %}{% set _ = cat_choices.append((c, c, 0)) %}{% endfor %}
+  {{ filter_menu('category', 'Category', cat_choices, '(no category)' if has_blank.category) }}
+  {% set tag_choices = [] %}{% for t in options.tag %}{% set _ = tag_choices.append((t, t, 0)) %}{% endfor %}
+  {{ filter_menu('tag', 'Tags', tag_choices, '(no tags)' if has_blank.tag and tag_choices) }}
+  {% set status_choices = [] %}{% for st in options.status %}{% set _ = status_choices.append((st, st|replace('_', ' ')|title, 0)) %}{% endfor %}
+  {{ filter_menu('status', 'Status', status_choices) }}
+  {% set fuel_choices = [] %}{% for f in options.fuel %}{% set _ = fuel_choices.append((f, f|capitalize, 0)) %}{% endfor %}
+  {{ filter_menu('fuel', 'Fuel', fuel_choices, '(not set)' if has_blank.fuel) }}
+
+  <button type="button" class="btn" id="clear-filters" hidden>Clear filters</button>
+  <span class="muted eq-table-count" id="row-count"></span>
 </div>
 {% endif %}
 
 <div class="panel">
   {% if items %}
   <div class="table-scroll">
-  <table class="sticky-col-1">
+  <table class="sticky-col-1 eq-table">
     <thead>
       <tr>
-        {{ sort_th('unit', 'Unit') }}
-        {{ sort_th('type', 'Type') }}
-        {{ sort_th('equipment', 'Equipment') }}
-        {{ sort_th('serial', 'Serial number', 'col-optional') }}
-        {{ sort_th('registration', 'Registration number', 'col-optional') }}
-        {{ sort_th('plate', 'License plate', 'col-optional') }}
-        {{ sort_th('fuel', 'Fuel type', 'col-optional') }}
-        {{ sort_th('engine_size', 'Engine size', 'col-optional') }}
-        {{ sort_th('engine_configuration', 'Engine configuration', 'col-optional') }}
-        {{ sort_th('factory_gvw', 'Factory GVW', 'col-optional') }}
-        {{ sort_th('meter', 'Meter') }}
-        {{ sort_th('status', 'Status') }}
-        {{ sort_th('assigned', 'Assigned to', 'col-optional') }}
-        {{ sort_th('notes', 'Notes', 'col-optional') }}
+        {% for key, label, sort_key, _d, _m in columns %}{{ sort_th(key, label, sort_key) }}{% endfor %}
       </tr>
     </thead>
     <tbody>
-      {% for item in items %}
+      {% for r in rows %}
+      {% set item = r.item %}
       {% set row_search = ([
-        item['unit_number'] or '', item['equipment_type'] or '', item['make'] or '', item['model'] or '',
+        item['unit_number'] or '', item['common_name'] or '', r.types|join(' '),
+        r.department.path if r.department else '', item['category'] or '', r.tags|join(' '),
+        item['make'] or '', item['model'] or '',
         item['year']|string if item['year'] else '', item['serial_number'] or '', item['license_plate'] or '',
         item['plate_number'] or '', item['fuel_type'] or '', item['engine_size'] or '', item['engine_configuration'] or '',
         item['factory_gvw'] or '', item['assigned_to'] or '', item['notes'] or '',
       ]|join(' ')|lower) %}
-      <tr class="row-link" data-search="{{ row_search }}" onclick="window.location='{{ url_for('equipment.detail', equipment_id=item['id']) }}'">
-        <td class="mono highlightable">{{ item['unit_number'] }}</td>
-        <td class="highlightable">{{ item['equipment_type'] or '—' }}</td>
-        <td class="highlightable">{{ item['year'] or '' }} {{ item['make'] }} {{ item['model'] }}</td>
-        <td class="mono highlightable col-optional">{{ item['serial_number'] or '—' }}</td>
-        <td class="mono highlightable col-optional">{{ item['license_plate'] or '—' }}</td>
-        <td class="mono highlightable col-optional">{{ item['plate_number'] or '—' }}</td>
-        <td class="highlightable col-optional">{{ item['fuel_type']|capitalize if item['fuel_type'] else '—' }}</td>
-        <td class="mono highlightable col-optional">{{ item['engine_size'] or '—' }}</td>
-        <td class="mono highlightable col-optional">{{ item['engine_configuration'] or '—' }}</td>
-        <td class="highlightable col-optional">{{ item['factory_gvw'] or '—' }}</td>
-        <td class="mono">{{ '{:,}'.format(item['meter_reading']) }} {{ item['meter_type'] }}</td>
-        <td><span class="status {{ item['status'] }}"><span class="dot"></span>{{ item['status']|replace('_', ' ')|title }}</span></td>
-        <td class="highlightable col-optional">{{ item['assigned_to'] or '—' }}</td>
-        <td class="highlightable col-optional">{{ item['notes'] or '—' }}</td>
+      <tr class="row-link" data-search="{{ row_search }}"
+          data-f-type='{{ r.types|tojson }}'
+          data-f-department='{{ r.department_ids|map("string")|list|tojson }}'
+          data-f-category='{{ ([item["category"]] if item["category"] else [])|tojson }}'
+          data-f-tag='{{ r.tags|tojson }}'
+          data-f-status='{{ [item["status"]]|tojson }}'
+          data-f-fuel='{{ ([item["fuel_type"]] if item["fuel_type"] else [])|tojson }}'
+          onclick="window.location='{{ url_for('equipment.detail', equipment_id=item['id']) }}'">
+        <td data-col="unit" class="mono highlightable">{{ item['unit_number'] }}</td>
+        <td data-col="name" class="highlightable">{{ item['common_name'] or '—' }}</td>
+        <td data-col="type" class="highlightable">{{ item['equipment_type'] or '—' }}</td>
+        <td data-col="other_types" class="highlightable">{{ r.extra_types|join(', ') or '—' }}</td>
+        <td data-col="department" class="highlightable">{{ r.department.path if r.department else '—' }}</td>
+        <td data-col="category" class="highlightable">{{ item['category'] or '—' }}</td>
+        <td data-col="tags" class="highlightable">{{ r.tags|join(', ') or '—' }}</td>
+        <td data-col="equipment" class="highlightable">{{ item['year'] or '' }} {{ item['make'] }} {{ item['model'] }}</td>
+        <td data-col="serial" class="mono highlightable">{{ item['serial_number'] or '—' }}</td>
+        <td data-col="registration" class="mono highlightable">{{ item['license_plate'] or '—' }}</td>
+        <td data-col="plate" class="mono highlightable">{{ item['plate_number'] or '—' }}</td>
+        <td data-col="fuel" class="highlightable">{{ item['fuel_type']|capitalize if item['fuel_type'] else '—' }}</td>
+        <td data-col="engine_size" class="mono highlightable">{{ item['engine_size'] or '—' }}</td>
+        <td data-col="engine_configuration" class="mono highlightable">{{ item['engine_configuration'] or '—' }}</td>
+        <td data-col="factory_gvw" class="highlightable">{{ item['factory_gvw'] or '—' }}</td>
+        <td data-col="meter" class="mono">{{ '{:,}'.format(item['meter_reading']) }} {{ item['meter_type'] }}</td>
+        <td data-col="status"><span class="status {{ item['status'] }}"><span class="dot"></span>{{ item['status']|replace('_', ' ')|title }}</span></td>
+        <td data-col="priority">{{ item['priority'] or 'Standard' }}</td>
+        <td data-col="assigned" class="highlightable">{{ item['assigned_to'] or '—' }}</td>
+        <td data-col="notes" class="highlightable">{{ item['notes'] or '—' }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  <div class="empty-state" id="no-matches" hidden>
+    <h3>No units match</h3>
+    <div>Try clearing a filter or the search.</div>
+  </div>
   </div>
   {% else %}
   <div class="empty-state">
@@ -86,19 +167,126 @@
 </div>
 
 {% if items %}
+<style id="column-visibility"></style>
 <script>
 (function() {
-  var showAllToggle = document.getElementById('show-all-columns');
-  var tableScroll = document.querySelector('.table-scroll');
-  if (showAllToggle && tableScroll) {
-    showAllToggle.addEventListener('change', function() {
-      tableScroll.classList.toggle('show-all-columns', showAllToggle.checked);
-    });
+  // ---- Saved view: columns and filters, per user, in this browser ----
+  var STORAGE_KEY = 'esofleet.equipmentTable.v1.user{{ user_id }}';
+  var COLUMNS = {{ columns|tojson }};   // [key, label, sort, wideDefault, phoneDefault]
+  var FILTER_KEYS = ['type', 'department', 'category', 'tag', 'status', 'fuel'];
+  var PRESET = {{ preset|tojson }};
+  var isPhone = window.matchMedia('(max-width: 560px)').matches;
+
+  function defaultColumns() {
+    var cols = {};
+    COLUMNS.forEach(function(c) { cols[c[0]] = isPhone ? c[4] : c[3]; });
+    return cols;
   }
 
+  var state = { cols: defaultColumns(), filters: {} };
+  try {
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved) {
+      if (saved.cols) Object.keys(saved.cols).forEach(function(k) {
+        if (k in state.cols) state.cols[k] = !!saved.cols[k];
+      });
+      if (saved.filters) state.filters = saved.filters;
+    }
+  } catch (e) { /* unreadable: start from the defaults */ }
+  state.cols.unit = true;
+
+  if (Object.keys(PRESET).length) {
+    state.filters = PRESET;
+    // Drop the one-off filter from the address so a reload or a sort
+    // click shows the saved view rather than re-applying it.
+    var url = new URL(window.location.href);
+    FILTER_KEYS.forEach(function(k) { url.searchParams.delete(k); });
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  // ---- Columns ----
+  var visStyle = document.getElementById('column-visibility');
+  var colBoxes = document.querySelectorAll('[data-col-toggle]');
+
+  function applyColumns() {
+    var css = '';
+    COLUMNS.forEach(function(c) {
+      if (!state.cols[c[0]]) css += '.eq-table [data-col="' + c[0] + '"]{display:none}';
+    });
+    visStyle.textContent = css;
+    colBoxes.forEach(function(box) { box.checked = !!state.cols[box.getAttribute('data-col-toggle')]; });
+  }
+
+  colBoxes.forEach(function(box) {
+    box.addEventListener('change', function() {
+      state.cols[box.getAttribute('data-col-toggle')] = box.checked;
+      applyColumns(); save();
+    });
+  });
+  document.getElementById('columns-all').addEventListener('click', function() {
+    COLUMNS.forEach(function(c) { state.cols[c[0]] = true; });
+    applyColumns(); save();
+  });
+  document.getElementById('columns-reset').addEventListener('click', function() {
+    state.cols = defaultColumns();
+    applyColumns(); save();
+  });
+
+  // ---- Filters and search ----
   var searchInput = document.getElementById('equipment-table-search');
-  var rows = document.querySelectorAll('tbody tr[data-search]');
-  if (!searchInput || !rows.length) return;
+  var rows = Array.prototype.slice.call(document.querySelectorAll('tbody tr[data-search]'));
+  var rowValues = rows.map(function(row) {
+    var v = {};
+    FILTER_KEYS.forEach(function(k) {
+      try { v[k] = JSON.parse(row.getAttribute('data-f-' + k) || '[]'); } catch (e) { v[k] = []; }
+    });
+    return v;
+  });
+  var menus = document.querySelectorAll('details.menu[data-filter]');
+
+  // Drop saved choices that no longer exist (a removed department, a
+  // category nobody uses any more) so they can't silently hide everything.
+  menus.forEach(function(menu) {
+    var key = menu.getAttribute('data-filter');
+    var valid = {};
+    menu.querySelectorAll('input[type=checkbox]').forEach(function(b) { valid[b.value] = true; });
+    state.filters[key] = (state.filters[key] || []).map(String).filter(function(v) { return valid[v]; });
+  });
+  Object.keys(state.filters).forEach(function(k) {
+    if (FILTER_KEYS.indexOf(k) === -1) delete state.filters[k];
+  });
+
+  function syncMenus() {
+    var any = false;
+    menus.forEach(function(menu) {
+      var key = menu.getAttribute('data-filter');
+      var chosen = state.filters[key] || [];
+      menu.querySelectorAll('input[type=checkbox]').forEach(function(b) { b.checked = chosen.indexOf(b.value) !== -1; });
+      var count = menu.querySelector('.menu-count');
+      count.hidden = !chosen.length;
+      count.textContent = chosen.length ? ' (' + chosen.length + ')' : '';
+      menu.classList.toggle('menu-active', chosen.length > 0);
+      if (chosen.length) any = true;
+    });
+    document.getElementById('clear-filters').hidden = !any;
+  }
+
+  function rowPassesFilters(values) {
+    for (var i = 0; i < FILTER_KEYS.length; i++) {
+      var key = FILTER_KEYS[i];
+      var chosen = state.filters[key];
+      if (!chosen || !chosen.length) continue;
+      var have = values[key].length ? values[key].map(String) : ['__none__'];
+      var hit = false;
+      for (var j = 0; j < have.length && !hit; j++) hit = chosen.indexOf(have[j]) !== -1;
+      if (!hit) return false;
+    }
+    return true;
+  }
 
   function highlight(el, query) {
     if (el.dataset.original === undefined) {
@@ -130,15 +318,59 @@
 
   function applyFilter() {
     var query = searchInput.value.trim().toLowerCase();
-    rows.forEach(function(row) {
-      row.hidden = !!query && (row.dataset.search || '').indexOf(query) === -1;
+    var shown = 0;
+    rows.forEach(function(row, i) {
+      row.hidden = !rowPassesFilters(rowValues[i])
+        || (!!query && (row.dataset.search || '').indexOf(query) === -1);
       if (!row.hidden) {
+        shown++;
         row.querySelectorAll('.highlightable').forEach(function(el) {
           highlight(el, query);
         });
       }
     });
+    document.getElementById('row-count').textContent =
+      shown === rows.length ? rows.length + ' units' : 'Showing ' + shown + ' of ' + rows.length + ' units';
+    document.getElementById('no-matches').hidden = shown > 0;
   }
+
+  menus.forEach(function(menu) {
+    var key = menu.getAttribute('data-filter');
+    menu.querySelectorAll('input[type=checkbox]').forEach(function(box) {
+      box.addEventListener('change', function() {
+        var chosen = state.filters[key] || [];
+        chosen = chosen.filter(function(v) { return v !== box.value; });
+        if (box.checked) chosen.push(box.value);
+        state.filters[key] = chosen;
+        syncMenus(); applyFilter(); save();
+      });
+    });
+  });
+  document.querySelectorAll('[data-clear-filter]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      state.filters[btn.getAttribute('data-clear-filter')] = [];
+      syncMenus(); applyFilter(); save();
+    });
+  });
+  document.getElementById('clear-filters').addEventListener('click', function() {
+    state.filters = {};
+    syncMenus(); applyFilter(); save();
+  });
+
+  // Only one menu open at a time; a click elsewhere closes it.
+  var allMenus = document.querySelectorAll('details.menu');
+  allMenus.forEach(function(menu) {
+    menu.addEventListener('toggle', function() {
+      if (!menu.open) return;
+      allMenus.forEach(function(other) { if (other !== menu) other.open = false; });
+    });
+  });
+  document.addEventListener('click', function(e) {
+    allMenus.forEach(function(menu) { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') allMenus.forEach(function(menu) { menu.open = false; });
+  });
 
   function updateClearButton() {
     var btn = document.querySelector('.search-clear[data-clear-target="equipment-table-search"]');
@@ -146,8 +378,6 @@
   }
 
   searchInput.addEventListener('input', function() { applyFilter(); updateClearButton(); });
-  applyFilter();
-  updateClearButton();
 
   var clearBtn = document.querySelector('.search-clear[data-clear-target="equipment-table-search"]');
   if (clearBtn) {
@@ -161,6 +391,7 @@
 
   // Sort links are plain page navigations — carry the current search text
   // along as a ?q= param so it's restored (and re-applied) after the reload.
+  // Columns and filters come back from the saved view.
   document.querySelectorAll('.sort-link').forEach(function(link) {
     link.addEventListener('click', function(e) {
       var query = searchInput.value.trim();
@@ -171,6 +402,12 @@
       window.location.href = url.toString();
     });
   });
+
+  applyColumns();
+  syncMenus();
+  applyFilter();
+  updateClearButton();
+  if (Object.keys(PRESET).length) save();
 })();
 </script>
 {% endif %}

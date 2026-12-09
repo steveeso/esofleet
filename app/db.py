@@ -122,6 +122,12 @@ def _migrate(db):
     _grant_new_permission(db, "0012_grant_whiteboard_statuses", "whiteboard.statuses")
     _ensure_board_revision_triggers(db)
     _refresh_warehouse_location_text(db)
+    # Equipment Table filters: each unit's department (see the departments
+    # table) and a free-text category. Nullable: every unit starts with
+    # neither until someone fills them in.
+    _ensure_column(db, "equipment", "department_id", "INTEGER REFERENCES departments(id) ON DELETE SET NULL")
+    _ensure_column(db, "equipment", "category", "TEXT")
+    _seed_departments(db)
 
     db.commit()
 
@@ -144,6 +150,48 @@ def _ensure_column(db, table, column, decl):
     existing = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
     if column not in existing:
         db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+
+
+# Starting department list (Eso, 2026-12-09). Names vary in practice
+# ("Water/Sewer" vs "Utilities"), so Utilities carries both. Roads and Parks
+# are sometimes one crew: a truck they share can sit on Public Works itself.
+SEED_DEPARTMENTS = [
+    ("Public Works", None),
+    ("Utilities (Water/Sewer)", "Public Works"),
+    ("Roads", "Public Works"),
+    ("Parks", "Public Works"),
+    ("Fire", None),
+]
+# Departments the 2026-12-09 fleet audit recorded for these units.
+SEED_UNIT_DEPARTMENTS = [
+    ("001", "Utilities (Water/Sewer)"),
+    ("187", "Parks"),
+    ("805", "Fire"),
+]
+
+
+def _seed_departments(db):
+    """One-time only (tracked in schema_migrations): add the starting
+    departments, skipping any name already there, and give the audited
+    units their department only where they have none yet."""
+    name = "0013_seed_departments"
+    if _migration_applied(db, name):
+        return
+    for dept, parent in SEED_DEPARTMENTS:
+        parent_row = db.execute(
+            "SELECT id FROM departments WHERE name = ?", (parent,)
+        ).fetchone() if parent else None
+        db.execute(
+            "INSERT OR IGNORE INTO departments (name, parent_id) VALUES (?, ?)",
+            (dept, parent_row["id"] if parent_row else None),
+        )
+    for unit, dept in SEED_UNIT_DEPARTMENTS:
+        db.execute(
+            """UPDATE equipment SET department_id = (SELECT id FROM departments WHERE name = ?)
+               WHERE unit_number = ? AND department_id IS NULL""",
+            (dept, unit),
+        )
+    _mark_migration_applied(db, name)
 
 
 def _refresh_warehouse_location_text(db):

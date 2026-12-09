@@ -529,3 +529,16 @@ CREATE TABLE IF NOT EXISTS wb_revision (
     rev INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO wb_revision (id, rev) VALUES (1, 0);
+
+-- Departments a unit belongs to (Fire, Public Works, ...). A department can
+-- sit inside another (Water inside Public Works): filtering the Equipment
+-- Table on Public Works also shows units in Water. A unit picks its most
+-- specific department (equipment.department_id, added by db.py). Removing
+-- a department moves its sub-departments up a level and leaves its units
+-- with no department; nothing else is deleted.
+CREATE TABLE IF NOT EXISTS departments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    parent_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

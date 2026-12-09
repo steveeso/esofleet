@@ -19,6 +19,7 @@
       {% endfor %}
     </div>
     {% endif %}
+    {% if department_path or item['category'] %}<div class="subtitle unit-groups">{% if department_path %}<span class="muted">Department</span> <a href="{{ url_for('equipment.table', department=item['department_id']) }}" title="All units in this department">{{ department_path }}</a>{% endif %}{% if department_path and item['category'] %} · {% endif %}{% if item['category'] %}<span class="muted">Category</span> <a href="{{ url_for('equipment.table', category=item['category']) }}" title="All units in this category">{{ item['category'] }}</a>{% endif %}</div>{% endif %}
     {% if tags %}<div class="subtitle unit-tags">{% for t in tags %}<a class="unit-tag" href="{{ url_for('equipment.list_equipment', q=t) }}" title="All units tagged {{ t }}">{{ t }}</a>{% endfor %}</div>{% endif %}
   </div>
   <div class="actions">
