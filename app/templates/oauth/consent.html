@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Allow Claude?{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Allow {{ client['client_name'] or 'Claude' }} to use EsoFleet?</h1>
+    <div class="subtitle">Signed in as {{ g.user['username'] }}</div>
+  </div>
+</div>
+
+<form method="post" class="panel" style="padding: 24px; max-width: 620px;">
+  <p>{{ client['client_name'] or 'Claude' }} will act as <strong>{{ g.user['username'] }}</strong>:</p>
+  <ul>
+    <li>It can look up everything you can see in EsoFleet.</li>
+    {% if can_edit %}
+    <li>It can change parts and maintenance info, as far as your account is allowed to. It shows you each change
+      first and saves only after you say yes, and EsoFleet takes a backup just before every save.</li>
+    {% else %}
+    <li>Your account is read-only, so it can't change anything.</li>
+    {% endif %}
+    <li>You can end this connection at any time under Account &gt; Claude connections.</li>
+  </ul>
+  {% for key, value in params.items() %}
+  <input type="hidden" name="{{ key }}" value="{{ value }}">
+  {% endfor %}
+  <input type="hidden" name="nonce" value="{{ nonce }}">
+  <div class="form-actions">
+    <button type="submit" name="decision" value="allow" class="btn btn-primary">Allow</button>
+    <button type="submit" name="decision" value="deny" class="btn">Cancel</button>
+  </div>
+</form>
+{% endblock %}

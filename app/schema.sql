@@ -552,3 +552,65 @@ CREATE TABLE IF NOT EXISTS departments (
     parent_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Claude connector (app/mcp_server.py, app/oauth.py). Claude signs in with
+-- OAuth: an app (Claude) registers itself, a person approves it on
+-- EsoFleet's own sign-in and "Allow" pages, and from then on Claude acts as
+-- that person, with that person's permissions, checked on every request.
+-- Codes and tokens are only ever stored as SHA-256 hashes, so a copy of the
+-- database can't be used to sign in as anyone.
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id TEXT PRIMARY KEY,
+    client_name TEXT,
+    redirect_uris TEXT NOT NULL,          -- JSON list, matched exactly
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL,
+    code_challenge TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+-- One row per approved connection (a "grant"). Revoking it ends both the
+-- access token and the refresh token, so Claude has to be approved again.
+CREATE TABLE IF NOT EXISTS oauth_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id TEXT NOT NULL REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    access_token_hash TEXT UNIQUE,
+    access_expires_at TEXT,
+    refresh_token_hash TEXT UNIQUE,
+    refresh_expires_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_oauth_grants_user ON oauth_grants(user_id);
+
+-- Changes Claude has previewed but not applied yet. Applying needs the id
+-- from the preview, so nothing is saved that the person didn't see first.
+-- `expect` holds what the affected rows looked like at preview time; if
+-- they changed since, the apply is refused and a new preview is needed.
+CREATE TABLE IF NOT EXISTS mcp_pending_changes (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    operations TEXT NOT NULL,             -- JSON
+    expect TEXT NOT NULL,                 -- JSON
+    summary TEXT NOT NULL,                -- JSON list of lines
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL
+);
+
+-- Every change saved through the Claude connector: who, when, what, and
+-- the backup snapshot taken just before it.
+CREATE TABLE IF NOT EXISTS mcp_change_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    change_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    summary TEXT NOT NULL,                -- JSON list of lines
+    backup_name TEXT,
+    applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

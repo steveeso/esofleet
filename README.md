@@ -273,6 +273,12 @@ Once you're logged in as an admin, you can add further users from the
   (password hashes left out), or save a snapshot on the server in
   `instance/backups/` before a risky change. Restoring is a manual
   stop-the-server, swap-the-file step on purpose; the page explains how.
+- **Claude connector** — add EsoFleet to Claude as a custom connector at
+  `https://<your site>/mcp` and look up or change units and parts from any
+  Claude chat. Claude signs in as an EsoFleet user (OAuth, with that user's
+  permissions), every change is previewed before it saves, and a backup
+  snapshot is taken first. The **Claude** link in the header lists and ends
+  connections. See [docs/claude-connector.md](docs/claude-connector.md).
 
 ## 7. Notes on this being a proof of concept
 
@@ -316,6 +322,9 @@ EsoFleet/
     seed.py            # sample data generator
     warehouse.py       # canonical warehouse room/aisle/bank layout + location codes
     floorplan.py       # renders warehouse.py's layout as inline SVG
+    oauth.py           # OAuth sign-in for the Claude connector
+    mcp_server.py      # /mcp endpoint for the Claude connector
+    mcp_tools.py       # the connector's look-up and change tools
     routers/           # route handlers (auth, backup, catalog, comments, dashboard, equipment, maintenance, picklist, reports, suppliers, users)
     templates/         # Jinja2 HTML templates
     static/css/        # stylesheet

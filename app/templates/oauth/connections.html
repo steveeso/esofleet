@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Claude connections{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Claude connections</h1>
+    <div class="subtitle">{% if is_admin %}Everyone's connections (you're an admin){% else %}Apps you've allowed to use EsoFleet as you{% endif %}</div>
+  </div>
+</div>
+
+<div class="panel" style="padding: 24px; max-width: 760px; margin-bottom: 20px;">
+  <h2 class="section-title">Connect Claude</h2>
+  <p>In Claude, add a custom connector with this address, then sign in to EsoFleet when it asks:</p>
+  <p><code>{{ mcp_url }}</code></p>
+</div>
+
+<div class="panel" style="padding: 24px; max-width: 760px; margin-bottom: 20px;">
+  <h2 class="section-title">Connections</h2>
+  {% if grants %}
+  <table class="perm-table">
+    <thead><tr><th>App</th>{% if is_admin %}<th>User</th>{% endif %}<th>Allowed (UTC)</th><th>Last used (UTC)</th><th></th></tr></thead>
+    <tbody>
+    {% for grant in grants %}
+      <tr>
+        <td>{{ grant['client_name'] or 'Claude' }}</td>
+        {% if is_admin %}<td>{{ grant['username'] }}</td>{% endif %}
+        <td>{{ grant['created_at'] }}</td>
+        <td>{{ grant['last_used_at'] or 'Not yet' }}</td>
+        <td>
+          <form method="post" action="{{ url_for('oauth.revoke_connection', grant_id=grant['id']) }}"
+                onsubmit="return confirm('End this connection? Claude will have to be allowed again.');">
+            <button type="submit" class="btn btn-sm">End</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No connections yet.</p>
+  {% endif %}
+</div>
+
+<div class="panel" style="padding: 24px; max-width: 760px;">
+  <h2 class="section-title">Changes saved through Claude</h2>
+  {% if changes %}
+  {% for change in changes %}
+    <div style="margin-bottom: 14px;">
+      <strong>{{ change['applied_at'] }} UTC</strong> by {{ change['username'] }}
+      {% if change['backup_name'] %}<span class="hint">· backup {{ change['backup_name'] }}</span>{% endif %}
+      <ul>{% for line in change['lines'] %}<li>{{ line }}</li>{% endfor %}</ul>
+    </div>
+  {% endfor %}
+  {% else %}
+  <p>None yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
