@@ -134,4 +134,9 @@ def create_app(test_config=None):
     app.register_blueprint(whiteboard_snow.bp)
     app.register_blueprint(departments.bp)
 
+    # Claude connector: OAuth sign-in and the /mcp endpoint.
+    from . import mcp_server, oauth
+    app.register_blueprint(oauth.bp)
+    app.register_blueprint(mcp_server.bp)
+
     return app
