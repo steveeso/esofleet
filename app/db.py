@@ -81,6 +81,8 @@ def _migrate(db):
     _ensure_column(db, "catalog_items", "napa_stock_checked_at", "TEXT")
     _ensure_column(db, "equipment", "engine_size", "TEXT")
     _ensure_column(db, "equipment", "engine_configuration", "TEXT")
+    # Engine serial number (Dec 2026). Nullable: no unit has one until it's typed in.
+    _ensure_column(db, "equipment", "engine_serial_number", "TEXT")
     _ensure_column(db, "equipment", "factory_gvw", "TEXT")
     # Licensed GVW and per-axle GAWR / tire size from door decals and
     # registration papers (fleet audit, Dec 2026).

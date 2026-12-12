@@ -20,6 +20,7 @@
   ('fuel', 'Fuel type', 'fuel', true, false),
   ('engine_size', 'Engine size', 'engine_size', true, false),
   ('engine_configuration', 'Engine configuration', 'engine_configuration', true, false),
+  ('engine_serial', 'Engine serial number', 'engine_serial', false, false),
   ('factory_gvw', 'Factory GVW', 'factory_gvw', true, false),
   ('licensed_gvw', 'Licensed GVW', 'licensed_gvw', false, false),
   ('gawr_axle_1', 'GAWR axle 1', 'gawr_axle_1', false, false),
@@ -128,6 +129,7 @@
         item['make'] or '', item['model'] or '',
         item['year']|string if item['year'] else '', item['serial_number'] or '', item['license_plate'] or '',
         item['plate_number'] or '', item['fuel_type'] or '', item['engine_size'] or '', item['engine_configuration'] or '',
+        item['engine_serial_number'] or '',
         item['factory_gvw'] or '', item['licensed_gvw'] or '', item['tire_size_axle_1'] or '', item['assigned_to'] or '', item['notes'] or '',
       ]|join(' ')|lower) %}
       <tr class="row-link" data-search="{{ row_search }}"
@@ -152,6 +154,7 @@
         <td data-col="fuel" class="highlightable">{{ item['fuel_type']|capitalize if item['fuel_type'] else '—' }}</td>
         <td data-col="engine_size" class="mono highlightable">{{ item['engine_size'] or '—' }}</td>
         <td data-col="engine_configuration" class="mono highlightable">{{ item['engine_configuration'] or '—' }}</td>
+        <td data-col="engine_serial" class="mono highlightable">{{ item['engine_serial_number'] or '—' }}</td>
         <td data-col="factory_gvw" class="highlightable">{{ item['factory_gvw'] or '—' }}</td>
         <td data-col="licensed_gvw" class="highlightable">{{ item['licensed_gvw'] or '—' }}</td>
         <td data-col="gawr_axle_1" class="highlightable">{{ item['gawr_axle_1'] or '—' }}</td>

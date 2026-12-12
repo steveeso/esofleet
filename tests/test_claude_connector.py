@@ -310,3 +310,57 @@ def test_someone_elses_preview_cannot_be_applied(client, fleet):
     client.get("/auth/logout")
     _, admin_tok = _connect(client, "admin")
     assert _tool(client, admin_tok["access_token"], "apply_changes", change_id=preview["change_id"]).get("isError")
+
+
+def test_set_unit_field_engine_serial(client, app, fleet):
+    _, tok = _connect(client, "editor")
+    token = tok["access_token"]
+    preview = _tool(client, token, "preview_changes", operations=[
+        {"op": "set_unit_field", "unit": "169", "field": "engine_serial_number", "value": "936917s0045698"},
+    ])["structuredContent"]
+    assert preview["summary"] == [
+        "Unit 169: set Engine serial number to '936917S0045698' (was empty; adds the field to this unit)"]
+    assert _tool(client, token, "get_unit", unit="169")["structuredContent"]["unit"]["engine_serial_number"] is None
+
+    assert _tool(client, token, "apply_changes", change_id=preview["change_id"])["structuredContent"]["applied"]
+    unit = _tool(client, token, "get_unit", unit="169")["structuredContent"]["unit"]
+    assert unit["engine_serial_number"] == "936917S0045698"
+    with app.app_context():
+        on = get_db().execute("SELECT 1 FROM equipment_enabled_fields WHERE equipment_id = 1 AND "
+                              "field_name = 'engine_serial_number'").fetchone()
+    assert on is not None
+    found = _tool(client, token, "find_units", query="0045698")["structuredContent"]["units"]
+    assert [u["unit_number"] for u in found] == ["169"]
+
+
+def test_set_unit_field_checks_like_the_website(client, app, fleet):
+    _, tok = _connect(client, "editor")
+    token = tok["access_token"]
+
+    def err(op):
+        res = _tool(client, token, "preview_changes", operations=[{"op": "set_unit_field", "unit": "169", **op}])
+        assert res.get("isError")
+        return res["content"][0]["text"]
+
+    assert "isn't a unit field" in err({"field": "make", "value": "Mack"})
+    assert "Fuel type" in err({"field": "fuel_type", "value": "coal"})
+    assert "4-digit year" in err({"field": "year", "value": "next year"})
+    assert "already empty" in err({"field": "engine_serial_number", "value": ""})
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE equipment SET serial_number = '3ALHCYD23VDXJ3112' WHERE unit_number = '170'")
+        db.commit()
+    assert "Unit 170 already has" in err({"field": "serial_number", "value": "3alhcyd23vdxj3112"})
+
+
+def test_set_unit_field_refuses_if_unit_edited_after_preview(client, app, fleet):
+    _, tok = _connect(client, "editor")
+    preview = _tool(client, tok["access_token"], "preview_changes", operations=[
+        {"op": "set_unit_field", "unit": "169", "field": "engine_serial_number", "value": "ABC123"},
+    ])["structuredContent"]
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE equipment SET engine_serial_number = 'TYPED' WHERE unit_number = '169'")
+        db.commit()
+    res = _tool(client, tok["access_token"], "apply_changes", change_id=preview["change_id"])
+    assert res.get("isError") and "after the preview" in res["content"][0]["text"]

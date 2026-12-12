@@ -135,6 +135,9 @@
           {% if 'engine_configuration' in enabled_fields %}
           <div><div class="info-label">Engine configuration</div><div class="info-value mono">{{ item['engine_configuration'] or '—' }}</div></div>
           {% endif %}
+          {% if 'engine_serial_number' in enabled_fields %}
+          <div><div class="info-label">Engine serial number</div><div class="info-value mono">{{ item['engine_serial_number'] or '—' }}</div></div>
+          {% endif %}
           {% if 'factory_gvw' in enabled_fields %}
           <div><div class="info-label">Factory GVW</div><div class="info-value">{{ item['factory_gvw'] or '—' }}</div></div>
           {% endif %}

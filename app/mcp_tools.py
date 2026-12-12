@@ -67,8 +67,8 @@ def _require(permission):
 UNIT_FIELDS = (
     "unit_number", "common_name", "equipment_type", "year", "make", "model", "serial_number",
     "license_plate", "plate_number", "fuel_type", "meter_type", "meter_reading", "status",
-    "assigned_to", "engine_size", "engine_configuration", "factory_gvw", "licensed_gvw",
-    "category", "notes",
+    "assigned_to", "engine_size", "engine_configuration", "engine_serial_number", "factory_gvw",
+    "licensed_gvw", "category", "notes",
 )
 
 
@@ -129,17 +129,18 @@ def find_units(query, limit=20):
     db = get_db()
     q = str(query or "").strip()
     if not q:
-        raise ToolError("Give a unit number, name, make, model, VIN or plate to search for.")
+        raise ToolError("Give a unit number, name, make, model, VIN, engine serial or plate to search for.")
     exact = find_unit_by_number(db, q)
     like = f"%{q}%"
     rows = db.execute(
         """SELECT * FROM equipment
            WHERE unit_number LIKE ? OR common_name LIKE ? OR make LIKE ? OR model LIKE ?
               OR serial_number LIKE ? OR license_plate LIKE ? OR plate_number LIKE ?
+              OR engine_serial_number LIKE ?
               OR (make || ' ' || model) LIKE ?
               OR id IN (SELECT equipment_id FROM equipment_tags WHERE tag LIKE ?)
            ORDER BY unit_number LIMIT ?""",
-        (like,) * 9 + (max(1, min(int(limit or 20), 100)),),
+        (like,) * 10 + (max(1, min(int(limit or 20), 100)),),
     ).fetchall()
     if exact is not None and all(r["id"] != exact["id"] for r in rows):
         rows = [exact] + list(rows)
@@ -245,13 +246,40 @@ OPS = {
     "set_maintenance_info": "Add or change a unit's own maintenance info line (unit, label, value, "
                             "quantity, quantity_unit), matched by label.",
     "remove_maintenance_info": "Remove a unit's maintenance info line (unit, label).",
+    "set_unit_field": "Set one of a unit's built-in fields (unit, field, value), e.g. engine_serial_number, "
+                      "serial_number (VIN), license_plate (registration), plate_number, year, fuel_type, "
+                      "engine_size, engine_configuration, factory_gvw, licensed_gvw, assigned_to, notes. "
+                      "Turns the field on for that unit if it's off. An empty value clears it.",
 }
 
 PERMISSION_FOR = {
     "create_part": "catalog.edit", "update_part": "catalog.edit", "add_alternate": "catalog.edit",
     "remove_alternate": "catalog.edit", "link_part": "equipment.edit", "unlink_part": "equipment.edit",
     "set_maintenance_info": "equipment.edit", "remove_maintenance_info": "equipment.edit",
+    "set_unit_field": "equipment.edit",
 }
+
+
+def _unit_field_value(field, value):
+    """The value set_unit_field would store, checked the same way the
+    website's edit page checks it. Returns None to clear the field."""
+    from .routers.equipment import FUEL_TYPES, OPTIONAL_FIELD_LABELS, OPTIONAL_FIELDS
+    if field not in OPTIONAL_FIELDS:
+        raise ToolError(f"'{field}' isn't a unit field. Use one of: {', '.join(OPTIONAL_FIELDS)}.")
+    raw = "" if value is None else str(value).strip()
+    if not raw:
+        return None
+    if field in ("serial_number", "engine_serial_number"):
+        return _clean(raw.upper(), 100)
+    if field == "fuel_type":
+        if raw.lower() not in FUEL_TYPES:
+            raise ToolError(f"Fuel type must be one of: {', '.join(FUEL_TYPES)}.")
+        return raw.lower()
+    if field == "year":
+        if not re.fullmatch(r"\d{4}", raw):
+            raise ToolError(f"{OPTIONAL_FIELD_LABELS[field]} must be a 4-digit year.")
+        return int(raw)
+    return _clean(raw, 2000 if field == "notes" else 200)
 
 
 class _Plan:
@@ -281,7 +309,12 @@ class _Plan:
         info = sorted([r["label"], r["value"], r["quantity"], r["quantity_unit"]] for r in self.db.execute(
             "SELECT label, value, quantity, quantity_unit FROM equipment_info_items WHERE equipment_id = ?",
             (unit_row["id"],)))
-        return {"links": links, "info": info}
+        from .routers.equipment import OPTIONAL_FIELDS
+        enabled = sorted(r["field_name"] for r in self.db.execute(
+            "SELECT field_name FROM equipment_enabled_fields WHERE equipment_id = ?", (unit_row["id"],)))
+        row = self.db.execute("SELECT * FROM equipment WHERE id = ?", (unit_row["id"],)).fetchone()
+        fields = {f: row[f] for f in OPTIONAL_FIELDS}
+        return {"links": links, "info": info, "enabled": enabled, "fields": fields}
 
     def touch_part(self, part_id):
         self.expect["parts"].setdefault(str(part_id), self.part_state(part_id))
@@ -466,6 +499,32 @@ class _Plan:
                             f"({existing[0]['value'] or ''})")
 
 
+    def set_unit_field(self, op):
+        from .routers.equipment import OPTIONAL_FIELD_LABELS
+        unit = _unit_or_error(self.db, op.get("unit"))
+        self.touch_unit(unit)
+        field = str(op.get("field") or "").strip()
+        new = _unit_field_value(field, op.get("value"))
+        label = OPTIONAL_FIELD_LABELS[field]
+        if field == "serial_number" and new is not None:
+            clash = self.db.execute("SELECT unit_number FROM equipment WHERE serial_number = ? COLLATE NOCASE "
+                                    "AND id != ?", (new, unit["id"])).fetchone()
+            if clash:
+                raise ToolError(f"Unit {clash['unit_number']} already has serial number {new}.")
+        old = unit[field]
+        enabled = self.db.execute("SELECT 1 FROM equipment_enabled_fields WHERE equipment_id = ? AND "
+                                  "field_name = ?", (unit["id"], field)).fetchone() is not None
+        if old == new and (enabled or new is None):
+            raise ToolError(f"Unit {unit['unit_number']}'s {label.lower()} is already "
+                            f"{'empty' if new is None else repr(str(new))}.")
+        if new is None:
+            self.summary.append(f"Unit {unit['unit_number']}: clear {label} (was '{old}')")
+        else:
+            was = f"was '{old}'" if old not in (None, "") else "was empty"
+            added = "" if enabled else "; adds the field to this unit"
+            self.summary.append(f"Unit {unit['unit_number']}: set {label} to '{new}' ({was}{added})")
+
+
 def _validate_ops(operations):
     if not isinstance(operations, list) or not operations:
         raise ToolError("operations must be a non-empty list.")
@@ -619,6 +678,16 @@ def _write(db, operations):
                 if _norm(r["value"]) == _norm(op["part_number"]):
                     db.execute("DELETE FROM catalog_item_alternates WHERE id = ?", (r["id"],))
                     break
+        elif kind == "set_unit_field":
+            unit = find_unit_by_number(db, str(op["unit"]))
+            field = str(op["field"]).strip()
+            value = _unit_field_value(field, op.get("value"))
+            if value is not None:
+                db.execute("INSERT OR IGNORE INTO equipment_enabled_fields (equipment_id, field_name) "
+                           "VALUES (?, ?)", (unit["id"], field))
+            # field was checked against OPTIONAL_FIELDS above, so it's safe in the SQL.
+            db.execute(f"UPDATE equipment SET {field} = ?, updated_at = datetime('now') WHERE id = ?",
+                       (value, unit["id"]))
         elif kind in ("link_part", "unlink_part", "set_maintenance_info", "remove_maintenance_info"):
             unit = find_unit_by_number(db, str(op["unit"]))
             touched_units.add(unit["id"])
