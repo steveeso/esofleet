@@ -34,9 +34,14 @@ a read-only connector.
    any change can be undone by restoring that file.
 
 The operations are `create_part`, `update_part`, `add_alternate`,
-`remove_alternate`, `link_part`, `unlink_part`, `set_maintenance_info` and
-`remove_maintenance_info`. Part changes need the *catalog.edit* permission;
-linking parts to units and maintenance info need *equipment.edit*.
+`remove_alternate`, `link_part`, `unlink_part`, `set_maintenance_info`,
+`remove_maintenance_info` and `set_unit_field`. Part changes need the
+*catalog.edit* permission; linking parts to units, maintenance info and unit
+fields need *equipment.edit*.
+
+`set_unit_field` sets one of a unit's built-in optional fields, such as the
+engine serial number, VIN or registration number, with the same checks as
+the unit's edit page. If the field is off for that unit, it's turned on.
 
 Parts are shared: editing a part's crosses changes them on every unit that
 uses it. To give one unit a different part, unlink the old one and link the

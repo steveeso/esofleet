@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS equipment (
     -- e.g. "V8", "Inline-6", "Rotary" -- built from vPIC's own
     -- EngineConfiguration + EngineCylinders fields when decoding a VIN.
     engine_configuration TEXT,
+    -- Engine serial number from the engine's own label (e.g. Detroit's
+    -- "936917S0045698"), separate from the unit's VIN in serial_number.
+    engine_serial_number TEXT,
     -- Factory GVW from the door decal, e.g. "56,000 lb (25,401 kg)". (The
     -- VIN decoder no longer fills this: vPIC only knows the weight class.)
     factory_gvw TEXT,

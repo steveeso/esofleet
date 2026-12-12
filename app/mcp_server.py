@@ -112,7 +112,7 @@ TOOLS = [
                     "unit": _STR, "part_id": {"type": "integer"}, "part_ref": _STR, "ref": _STR,
                     "category": _STR, "create_category": {"type": "boolean"},
                     "part_number": _STR, "brand": _STR, "label": _STR, "notes": _STR, "value": _STR,
-                    "quantity": _NUM, "quantity_unit": _STR,
+                    "quantity": _NUM, "quantity_unit": _STR, "field": _STR,
                     "alternates": {"type": "array", "items": {
                         "type": "object", "properties": {"part_number": _STR, "brand": _STR},
                         "required": ["part_number"]}},

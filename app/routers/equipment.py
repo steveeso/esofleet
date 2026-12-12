@@ -62,7 +62,7 @@ WEIGHT_AND_TIRE_FIELDS = [
 # item the same way custom fields are. Order here is display order.
 OPTIONAL_FIELDS = [
     "year", "serial_number", "license_plate", "plate_number", "fuel_type",
-    "engine_size", "engine_configuration", "factory_gvw", "licensed_gvw",
+    "engine_size", "engine_configuration", "engine_serial_number", "factory_gvw", "licensed_gvw",
     *WEIGHT_AND_TIRE_FIELDS, "assigned_to", "notes",
 ]
 OPTIONAL_FIELD_LABELS = {
@@ -73,6 +73,7 @@ OPTIONAL_FIELD_LABELS = {
     "fuel_type": "Fuel type",
     "engine_size": "Engine size",
     "engine_configuration": "Engine configuration",
+    "engine_serial_number": "Engine serial number",
     "factory_gvw": "Factory GVW",
     "licensed_gvw": "Licensed GVW",
     **{f"gawr_axle_{n}": f"GAWR axle {n}" for n in range(1, MAX_AXLES + 1)},
@@ -93,7 +94,7 @@ IMPORT_COLUMNS = [
 EXPORT_COLUMNS = [
     "unit_number", "equipment_type", "make", "model", "year",
     "serial_number", "license_plate", "plate_number", "fuel_type",
-    "engine_size", "engine_configuration", "factory_gvw", "licensed_gvw",
+    "engine_size", "engine_configuration", "engine_serial_number", "factory_gvw", "licensed_gvw",
     *WEIGHT_AND_TIRE_FIELDS,
     "meter_type", "meter_reading", "status", "assigned_to", "notes",
 ]
@@ -113,6 +114,7 @@ TABLE_SORT_COLUMNS = {
     "fuel": "fuel_type IS NULL, fuel_type",
     "engine_size": "engine_size IS NULL, engine_size",
     "engine_configuration": "engine_configuration IS NULL, engine_configuration",
+    "engine_serial": "engine_serial_number IS NULL, engine_serial_number",
     "factory_gvw": "factory_gvw IS NULL, factory_gvw",
     **{f: f"{f} IS NULL, {f}" for f in ["licensed_gvw", *WEIGHT_AND_TIRE_FIELDS]},
     "meter": "meter_reading",
@@ -251,11 +253,11 @@ def list_equipment():
         query += """ AND (
             unit_number LIKE ? OR make LIKE ? OR model LIKE ?
             OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-            OR common_name LIKE ?
+            OR common_name LIKE ? OR engine_serial_number LIKE ?
             OR id IN (SELECT equipment_id FROM equipment_tags WHERE tag LIKE ?)
         )"""
         like = f"%{q}%"
-        params += [like] * 8
+        params += [like] * 9
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {SORT_COLUMNS[sort]} {direction.upper()}"
@@ -299,9 +301,10 @@ def export_csv():
         query += """ AND (
             unit_number LIKE ? OR make LIKE ? OR model LIKE ?
             OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
+            OR engine_serial_number LIKE ?
         )"""
         like = f"%{q}%"
-        params += [like] * 6
+        params += [like] * 7
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {TABLE_SORT_COLUMNS[sort]} {direction.upper()}"
@@ -1282,7 +1285,7 @@ def edit_optional_field(equipment_id, field_name):
     db = get_db()
     raw = request.form.get("value", "").strip()
 
-    if field_name == "serial_number":
+    if field_name in ("serial_number", "engine_serial_number"):
         value = raw.upper() or None
     elif field_name == "fuel_type":
         value = raw if raw in FUEL_TYPES else None
