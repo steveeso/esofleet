@@ -603,7 +603,10 @@
   // (Trucks, Machines) has its own ticks; one row per unit showing what's on
   // it right now. A tap saves at once. The last, bolder box on each row is
   // "Winter ops ready": the dump trucks keep their belly plows on all
-  // winter, so the gear ticks alone don't say a truck is ready.
+  // winter, so the gear ticks alone don't say a truck is ready. The box
+  // after it, "Broken" (a red X), is for a unit that isn't ready and can't
+  // be made ready. Neither box = not ready yet, but could be. Ready and
+  // Broken can't both be on: ticking one clears the other.
 
   var snowPanel = document.getElementById('wb-snow');
   var snowList = document.getElementById('wb-snow-list');
@@ -624,7 +627,7 @@
     lastSnow = snow;
     if (!snow) return;
     var groups = snow.groups || [];
-    var readyLabel = snow.ready_label || 'Winter ops ready';
+    var labels = { ready: snow.ready_label || 'Winter ops ready', broken: snow.broken_label || 'Broken' };
     snowList.textContent = '';
     if (!groups.length) snowList.appendChild(el('div', 'wb-side-empty', 'No units on the list yet.'));
     groups.forEach(function (grp) {
@@ -633,28 +636,30 @@
       var head = el('div', 'wb-snow-row wb-snow-head');
       head.appendChild(el('span', 'wb-snow-gtitle', grp.title));
       grp.gear.forEach(function (g) { head.appendChild(el('span', 'wb-snow-col', g.label)); });
-      head.appendChild(el('span', 'wb-snow-col wb-snow-col-ready', readyLabel));
+      head.appendChild(el('span', 'wb-snow-col wb-snow-col-ready', labels.ready));
+      head.appendChild(el('span', 'wb-snow-col wb-snow-col-broken', labels.broken));
       box.appendChild(head);
       grp.units.forEach(function (u) {
-        box.appendChild(snowRow(u, grp, readyLabel));
+        box.appendChild(snowRow(u, grp, labels));
       });
       snowList.appendChild(box);
     });
     drawCount();
   }
 
-  // Header count: how many units are marked Winter ops ready.
+  // Header count: how many units are marked Winter ops ready, and broken.
   function drawCount() {
     if (!lastSnow) return;
-    var total = 0, ready = 0;
+    var total = 0, ready = 0, broken = 0;
     (lastSnow.groups || []).forEach(function (grp) {
-      grp.units.forEach(function (u) { total++; if (u.ready) ready++; });
+      grp.units.forEach(function (u) { total++; if (u.ready) ready++; if (u.broken) broken++; });
     });
-    snowCount.textContent = total ? ready + '/' + total + ' ready' : '';
-    snowCount.title = ready + ' of ' + total + ' units marked ' + (lastSnow.ready_label || 'Winter ops ready').toLowerCase();
+    snowCount.textContent = total ? ready + '/' + total + ' ready' + (broken ? ' · ' + broken + ' broken' : '') : '';
+    snowCount.title = ready + ' of ' + total + ' units marked ' + (lastSnow.ready_label || 'Winter ops ready').toLowerCase()
+      + (broken ? ', ' + broken + ' broken' : '');
   }
 
-  function snowRow(u, grp, readyLabel) {
+  function snowRow(u, grp, labels) {
     var row = el('div', 'wb-snow-row');
     row.title = snowWho(u);
     var name = el('a', 'wb-snow-unit');
@@ -676,36 +681,58 @@
     });
     var r = el('button', 'wb-snow-tick wb-snow-ready', '');
     r.type = 'button';
-    r.setAttribute('aria-label', u.number + ' ' + readyLabel);
-    r.title = readyLabel;
+    r.setAttribute('aria-label', u.number + ' ' + labels.ready);
+    r.title = labels.ready;
     r.disabled = !canEdit;
     showTick(r, !!u.ready);
-    r.addEventListener('click', function () { setReady(u, !u.ready, r); });
+    var x = el('button', 'wb-snow-tick wb-snow-broken', '');
+    x.type = 'button';
+    x.setAttribute('aria-label', u.number + ' ' + labels.broken);
+    x.title = labels.broken + ': not ready, and can\'t be made ready';
+    x.disabled = !canEdit;
+    showTick(x, !!u.broken, '✕');
+    function drawFlags() {
+      showTick(r, !!u.ready);
+      showTick(x, !!u.broken, '✕');
+      row.classList.toggle('is-ready', !!u.ready);
+      row.classList.toggle('is-broken', !!u.broken);
+      drawCount();
+    }
+    r.addEventListener('click', function () { setFlag(u, 'ready', !u.ready, drawFlags); });
+    x.addEventListener('click', function () { setFlag(u, 'broken', !u.broken, drawFlags); });
     row.appendChild(r);
+    row.appendChild(x);
     row.classList.toggle('is-ready', !!u.ready);
+    row.classList.toggle('is-broken', !!u.broken);
     return row;
   }
 
-  function setReady(u, on, b) {
-    function apply(state) {
-      u.ready = state;
-      showTick(b, state);
-      b.parentNode.classList.toggle('is-ready', state);
-      drawCount();
-    }
-    apply(on);
+  // Ready or Broken. Turning one on turns the other off, here and on the server.
+  function setFlag(u, flag, on, redraw) {
+    var before = { ready: !!u.ready, broken: !!u.broken };
+    u[flag] = on;
+    if (on) u[flag === 'ready' ? 'broken' : 'ready'] = false;
+    redraw();   // show it at once; the save follows
+    var body = {};
+    body[flag] = on;
     snowPending++;
     WB.enqueue(snowSaver, function () {
-      return WB.withRetry(snowSaver, function () { return WB.api('PATCH', URLS.snow + '/' + u.id, { ready: on }); })
-        .then(function (data) { if (data.unit) { u.updated_by = data.unit.updated_by; u.updated_at = data.unit.updated_at; } })
-        .catch(function () { apply(!on); })
+      return WB.withRetry(snowSaver, function () { return WB.api('PATCH', URLS.snow + '/' + u.id, body); })
+        .then(function (data) {
+          if (data.unit) {
+            u.ready = !!data.unit.ready; u.broken = !!data.unit.broken;
+            u.updated_by = data.unit.updated_by; u.updated_at = data.unit.updated_at;
+            redraw();
+          }
+        })
+        .catch(function () { u.ready = before.ready; u.broken = before.broken; redraw(); })
         .then(function () { snowPending--; });
     });
   }
 
-  function showTick(b, on) {
+  function showTick(b, on, mark) {
     b.classList.toggle('on', on);
-    b.textContent = on ? '✓' : '';
+    b.textContent = on ? (mark || '✓') : '';
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
 
