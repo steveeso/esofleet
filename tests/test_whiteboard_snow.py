@@ -189,3 +189,80 @@ def test_ready_column_added_to_an_older_database(app):
         db.commit()
         row = db.execute("SELECT gear, ready FROM wb_snow_units").fetchone()
     assert row["ready"] == 0 and row["gear"] == '["belly_plow"]'
+
+
+def test_broken_is_its_own_box_and_ready_and_broken_clear_each_other(client, app):
+    """Three states: Ready (check), Broken (red X: not ready and can't be
+    made ready), or neither (not ready yet, but could be made ready)."""
+    _units(app, "047", "051")
+    login(client, "admin")
+    client.post("/whiteboard/snow/add", data={"kind": "truck", "units": "047 051"})
+    client.post("/whiteboard/snow/switch", data={"on": "1"})
+    snow = _board(client)["snow"]
+    assert snow["broken_label"] == "Broken"
+    t047, t051 = snow["groups"][0]["units"]
+    assert t047["broken"] is False and t047["ready"] is False
+    url = f"/whiteboard/api/snow/{t047['id']}"
+    client.patch(url, json={"gear": "front_plow", "on": True})
+    client.get("/auth/logout")
+
+    login(client, "viewer")
+    assert client.patch(url, json={"broken": True}).status_code == 403
+    client.get("/auth/logout")
+
+    login(client, "editor")
+    r = client.patch(url, json={"broken": True}).get_json()["unit"]
+    assert r["broken"] is True and r["ready"] is False and r["updated_by"] == "editor"
+    assert r["gear"] == ["front_plow"]   # gear untouched, like the shop board's 047
+    # Marking it ready clears Broken, and marking it broken clears Ready.
+    r = client.patch(url, json={"ready": True}).get_json()["unit"]
+    assert r["ready"] is True and r["broken"] is False
+    r = client.patch(url, json={"broken": True}).get_json()["unit"]
+    assert r["broken"] is True and r["ready"] is False
+    # Turning Broken off leaves it not ready (neither box).
+    r = client.patch(url, json={"broken": False}).get_json()["unit"]
+    assert r["broken"] is False and r["ready"] is False
+    # Turning Ready off doesn't touch Broken.
+    client.patch(url, json={"broken": True})
+    r = client.patch(url, json={"ready": False}).get_json()["unit"]
+    assert r["broken"] is True and r["ready"] is False
+    # The other unit is untouched.
+    other = [u for u in _board(client)["snow"]["groups"][0]["units"] if u["number"] == "051"][0]
+    assert other["broken"] is False and other["ready"] is False
+    client.get("/auth/logout")
+
+    # Broken shows on the setup page and stays when the unit changes group.
+    login(client, "admin")
+    assert '<strong class="ss-broken">Broken</strong>' in client.get("/whiteboard/snow/").get_data(as_text=True)
+    client.post("/whiteboard/snow/add", data={"kind": "machine", "units": "047"})
+    moved = [g for g in _board(client)["snow"]["groups"] if g["kind"] == "machine"][0]["units"][0]
+    assert moved["number"] == "047" and moved["broken"] is True and moved["gear"] == []
+
+
+def test_broken_changes_bump_the_board_revision(client, app):
+    _units(app, "055")
+    login(client, "admin")
+    client.post("/whiteboard/snow/add", data={"kind": "truck", "units": "055"})
+    client.post("/whiteboard/snow/switch", data={"on": "1"})
+    uid = _board(client)["snow"]["groups"][0]["units"][0]["id"]
+    rev = client.get("/whiteboard/api/rev").get_json()["rev"]
+    client.patch(f"/whiteboard/api/snow/{uid}", json={"broken": True})
+    assert client.get("/whiteboard/api/rev").get_json()["rev"] > rev
+
+
+def test_broken_column_added_to_an_older_database(app):
+    """The live database has wb_snow_units with ready but without broken:
+    startup adds it, and every unit already on the list keeps its ticks and
+    ready flag and starts not broken."""
+    from app.db import _migrate
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO equipment (unit_number, equipment_type, make, model) VALUES ('071', 'Truck', 'Mack', 'Granite')")
+        db.execute("ALTER TABLE wb_snow_units DROP COLUMN broken")
+        db.execute("INSERT INTO wb_snow_units (equipment_id, kind, gear, ready) "
+                   "SELECT id, 'truck', '[\"sander\"]', 1 FROM equipment WHERE unit_number = '071'")
+        db.commit()
+        _migrate(db)
+        db.commit()
+        row = db.execute("SELECT gear, ready, broken FROM wb_snow_units").fetchone()
+    assert row["broken"] == 0 and row["ready"] == 1 and row["gear"] == '["sander"]'

@@ -174,3 +174,8 @@ body.tv-nocursor, body.tv-nocursor * { cursor: none !important; }
   font-size: 24px; font-weight: 900; color: #fff; border: 3px solid #166534; background: #fff;
 }
 .tv-snow-rd.on { background: #16A34A; }
+/* Broken: not ready and can't be made ready. Red, with a big red X in the
+   same box Ready uses. */
+.tv-snow-key-broken { font-size: 14px; font-weight: 900; text-transform: uppercase; color: #B91C1C; white-space: nowrap; }
+.tv-snow-unit.tv-snow-broken { background: #FDECEC; border-left-color: #B91C1C; }
+.tv-snow-rd.broken { background: #fff; border-color: #B91C1C; color: #B91C1C; }

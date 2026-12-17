@@ -53,7 +53,8 @@ def switch():
 def add():
     """One or more unit numbers: "046, 047 051", into one group (kind).
     Numbers that don't match exactly one unit are listed back, not guessed
-    at. A unit already in the other group is moved, and starts unticked."""
+    at. A unit already in the other group is moved, and starts unticked
+    (its Broken mark stays: that is about the unit, not what is on it)."""
     db = get_db()
     kind = request.form.get("kind", "truck")
     if kind not in SNOW_KINDS:

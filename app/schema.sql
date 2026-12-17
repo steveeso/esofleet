@@ -517,12 +517,16 @@ CREATE INDEX IF NOT EXISTS idx_wb_shop_notes_open ON wb_shop_notes(done_at);
 -- ready = 1 when someone has said the unit is ready for snow removal. Kept
 -- apart from gear because the dump trucks keep their belly plows on all
 -- winter, so a tick under Belly plow doesn't mean the truck is ready.
+-- broken = 1 when the unit is not ready and can't be made ready (it's down
+-- for repairs). The opposite of ready, so setting one clears the other.
+-- Neither set = not ready yet, but could be made ready.
 -- Which units are listed is set on the Snow equipment admin page.
 CREATE TABLE IF NOT EXISTS wb_snow_units (
     equipment_id INTEGER PRIMARY KEY REFERENCES equipment(id) ON DELETE CASCADE,
     kind TEXT NOT NULL DEFAULT 'truck',
     gear TEXT NOT NULL DEFAULT '[]',
     ready INTEGER NOT NULL DEFAULT 0,
+    broken INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT,
     updated_by TEXT
 );

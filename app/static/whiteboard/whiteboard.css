@@ -552,13 +552,14 @@ html.wb-sk-open, html.wb-sk-open body { overflow: hidden; }
 .ss-name { flex: 1; color: var(--color-ink-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-gear { font-size: 13px; color: var(--color-ink-muted); }
 .ss-ready { color: #166534; }
+.ss-broken { color: #B91C1C; }
 .ss-takes { font-size: 13px; font-weight: 400; color: var(--color-ink-muted); margin-left: 8px; }
 
 /* Snow equipment panel (winter only). */
 .wb-snow-panel .wb-side-title { background: #E6F0FA; color: #1D4F8F; }
 .wb-snow-group + .wb-snow-group { margin-top: 12px; }
 .wb-snow-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--cols, 3), 52px) 66px; gap: 4px;
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--cols, 3), 42px) 54px 48px; gap: 4px;
   align-items: center; padding: 3px 0; border-top: 1px solid #EEF1F3;
 }
 .wb-snow-head { border-top: 0; align-items: end; padding-bottom: 2px; }
@@ -582,4 +583,10 @@ html.wb-sk-open, html.wb-sk-open body { overflow: hidden; }
 .wb-snow-tick.wb-snow-ready { height: 46px; font-size: 1.6rem; border: 3px solid #166534; margin-left: 6px; }
 .wb-snow-tick.wb-snow-ready.on { background: #16A34A; border-color: #166534; }
 .wb-snow-row.is-ready .wb-snow-unit strong { color: #166534; }
+/* Broken: not ready and can't be made ready. A red X, like the board in the
+   shop, after the Ready box. */
+.wb-snow-col-broken { color: #B91C1C; font-weight: 800; text-transform: uppercase; letter-spacing: 0.02em; font-size: 0.66rem; }
+.wb-snow-tick.wb-snow-broken { height: 46px; font-size: 1.6rem; border: 3px solid #B91C1C; color: #B91C1C; }
+.wb-snow-tick.wb-snow-broken.on { background: #FEE2E2; border-color: #B91C1C; }
+.wb-snow-row.is-broken .wb-snow-unit strong { color: #B91C1C; }
 .wb-snow-setup { display: block; margin-top: 10px; font-size: 0.82rem; text-align: center; }

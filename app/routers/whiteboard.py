@@ -1055,6 +1055,10 @@ SNOW_SETTING = "snow_panel"
 # The bold last box on each row. Separate from the gear ticks: a dump truck
 # keeps its belly plow on all winter, so ticks alone don't mean it's ready.
 SNOW_READY_LABEL = "Winter ops ready"
+# The box after it: not ready and can't be made ready (down for repairs).
+# Neither box ticked means not ready yet, but it could be made ready.
+# Ready and Broken can't both be on: ticking one clears the other.
+SNOW_BROKEN_LABEL = "Broken"
 
 
 def setting(db, key, default=None):
@@ -1077,7 +1081,7 @@ def _gear_list(raw, kind):
 
 def snow_units(db):
     rows = db.execute(
-        """SELECT e.*, s.kind, s.gear, s.ready AS snow_ready, s.updated_at AS gear_updated_at, s.updated_by AS gear_updated_by,
+        """SELECT e.*, s.kind, s.gear, s.ready AS snow_ready, s.broken AS snow_broken, s.updated_at AS gear_updated_at, s.updated_by AS gear_updated_by,
                   (SELECT COUNT(*) FROM wb_jobs j WHERE j.equipment_id = e.id AND j.done_at IS NULL) AS open_jobs
            FROM wb_snow_units s JOIN equipment e ON e.id = s.equipment_id
            ORDER BY CAST(e.unit_number AS INTEGER), e.unit_number"""
@@ -1090,6 +1094,7 @@ def snow_units(db):
             "kind": kind,
             "gear": _gear_list(r["gear"], kind),
             "ready": bool(r["snow_ready"]),
+            "broken": bool(r["snow_broken"]),
             "updated_at": r["gear_updated_at"],
             "updated_by": r["gear_updated_by"],
             "open_jobs": r["open_jobs"],
@@ -1112,24 +1117,31 @@ def snow_groups(db):
 
 def snow_panel(db):
     """None while the section is switched off (summer)."""
-    return {"groups": snow_groups(db), "ready_label": SNOW_READY_LABEL} if snow_enabled(db) else None
+    if not snow_enabled(db):
+        return None
+    return {"groups": snow_groups(db), "ready_label": SNOW_READY_LABEL, "broken_label": SNOW_BROKEN_LABEL}
 
 
 @bp.route("/api/snow/<int:equipment_id>", methods=("PATCH",))
 @permission_required(EDIT, json=True)
 def api_snow_gear(equipment_id):
     """Tick or untick one thing on a unit: {"gear": "sander", "on": true},
-    or the Winter ops ready box: {"ready": true}."""
+    the Winter ops ready box: {"ready": true}, or the Broken box:
+    {"broken": true}. Ready and Broken can't both be on, so turning one on
+    turns the other off."""
     db = get_db()
     row = db.execute("SELECT * FROM wb_snow_units WHERE equipment_id = ?", (equipment_id,)).fetchone()
     if row is None:
         abort(404)
     data = request.get_json(silent=True) or {}
-    if "ready" in data:
+    if "ready" in data or "broken" in data:
+        flag, other = ("ready", "broken") if "ready" in data else ("broken", "ready")
+        on = 1 if data.get(flag) else 0
         db.execute(
-            """UPDATE wb_snow_units SET ready = ?, updated_at = datetime('now'), updated_by = ?
+            f"""UPDATE wb_snow_units SET {flag} = ?, {other} = CASE WHEN ? THEN 0 ELSE {other} END,
+                   updated_at = datetime('now'), updated_by = ?
                WHERE equipment_id = ?""",
-            (1 if data.get("ready") else 0, _username(), equipment_id),
+            (on, on, _username(), equipment_id),
         )
         db.commit()
         unit = next((u for u in snow_units(db) if u["id"] == equipment_id), None)
