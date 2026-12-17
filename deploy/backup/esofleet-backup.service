@@ -1,0 +1,10 @@
+[Unit]
+Description=EsoFleet database backup (local + Google Drive)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=esofleet
+Group=esofleet
+ExecStart=/usr/local/bin/esofleet-backup
