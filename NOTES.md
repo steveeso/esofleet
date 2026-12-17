@@ -332,6 +332,51 @@ decision is made that a future reader would otherwise have to guess at.
 - The status/category dropdowns beside those boxes still reload the page
   (keeping the search text) rather than going through live-search.
 
+## Search
+
+- **Searches ignore dashes, spaces and other punctuation; stored values
+  don't.** Vendors write the same part number as "BD103-SS" or "BD103SS"
+  (and models as "930 M" or "930M"), so every search box compares a
+  "folded" form -- lowercase, letters and digits only -- of both the query
+  and the text. The values themselves are kept exactly as typed, dashes
+  included, because they're easier to read and match what's printed on
+  the box/vendor catalog; stripping them at save time would be lossy and
+  irreversible. A plain literal match still counts too, so a search for
+  "-ss" behaves as it always did.
+  - Client-side filters (Parts List, Inventory Audit, Parts Catalog,
+    Equipment Table, link-catalog-item picker, the Whiteboard filter) all go through
+    `static/js/search.js` (`EsoSearch.matches` / `EsoSearch.highlight`);
+    highlighting maps a folded match back onto the original text, so
+    "BD103SS" highlights all of "BD103-SS".
+  - Server-side searches (Equipment list, its CSV export, Suppliers,
+    Finished jobs) use `app/search.py`, which registers a `search_fold()`
+    SQL function on every connection (`db.get_db`).
+  - The Claude connector's `find_parts` / `find_units` follow the same rule
+    (`mcp_tools._norm` is `search.fold`, uppercased), so asking Claude for
+    "BD103SS" finds "BD103-SS".
+  - Left alone on purpose: the Whiteboard's unit picker, which ranks
+    unit-number and name prefixes and doesn't need fuzzier matching.
+  - `data-search` attributes join their fields with `|`, and folded
+    matching happens per field, so a folded query can't run across two
+    fields (unit numbers "12" and "34" must not match "1234").
+- **Near-duplicate part numbers get a warning, never a block.** Typing a
+  part number (item Value, or an alternate) that folds to the same thing
+  as one already in the catalog shows an amber heads-up under the field,
+  live (`/catalog/part-number-check`, wired up by any
+  `<input data-part-check>`), and saving it flashes the same warning. It's
+  a warning rather than an error because the same number can legitimately
+  appear twice (e.g. an oil spec shared by two catalog items), and the
+  person entering it is best placed to decide. Matching is whole-value
+  equality after folding, not substring. Re-saving an unchanged value
+  doesn't re-warn.
+  - The Claude connector's `preview_changes` adds the same heads-up to its
+    warnings for `create_part`, `add_alternate` and a changed part number in
+    `update_part` (`mcp_tools._near_duplicate_warning`). A main part number
+    repeated inside the same category is still refused there, as before.
+  - The spreadsheet filter import dedupes on the folded value too, so an
+    import with "BD103SS" reuses an existing "BD103-SS" item/alternate
+    instead of creating a second one.
+
 ## Wanted (not built yet)
 
 - **Parts List search should cover every alternate part number, not just

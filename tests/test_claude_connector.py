@@ -364,3 +364,52 @@ def test_set_unit_field_refuses_if_unit_edited_after_preview(client, app, fleet)
         db.commit()
     res = _tool(client, tok["access_token"], "apply_changes", change_id=preview["change_id"])
     assert res.get("isError") and "after the preview" in res["content"][0]["text"]
+
+
+def test_connector_search_ignores_dashes_and_spaces(client, app, fleet):
+    """Same matching as the website's search boxes (app/search.py)."""
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE equipment SET engine_serial_number = '936-917 S0045698' WHERE unit_number = '170'")
+        db.execute("INSERT INTO catalog_item_alternates (catalog_item_id, value, notes) VALUES (?, 'BD103-SS', "
+                   "'Baldwin')", (fleet["old"],))
+        db.commit()
+    _, tok = _connect(client, "viewer")
+    token = tok["access_token"]
+    for q in ("936917S0045698", "936-917-s0045698"):
+        units = _tool(client, token, "find_units", query=q)["structuredContent"]["units"]
+        assert [u["unit_number"] for u in units] == ["170"], q
+    for q in ("BD103SS", "bd103 ss", "BD103-SS", "A9360900651", "a 936 090 06 51"):
+        parts = _tool(client, token, "find_parts", query=q)["structuredContent"]["parts"]
+        assert parts, q
+    parts = _tool(client, token, "find_parts", query="bd103ss")["structuredContent"]["parts"]
+    assert [p["part_id"] for p in parts] == [fleet["old"]]
+
+
+def test_preview_warns_about_near_duplicate_part_numbers(client, app, fleet):
+    """A part number that matches one already in the catalog (ignoring dashes
+    and spaces) gets the website's heads-up in the preview; it's a warning,
+    not a refusal."""
+    _, tok = _connect(client, "editor")
+    token = tok["access_token"]
+
+    def warnings(op):
+        preview = _tool(client, token, "preview_changes", operations=[op])
+        assert not preview.get("isError"), preview
+        return preview["structuredContent"]["warnings"]
+
+    # New part in another category whose number is a fuel filter's main number.
+    w = warnings({"op": "create_part", "category": "Oil Filter", "part_number": "A936-090-0651"})
+    assert any("A9360900651" in x and "main part number" in x and "ignoring dashes" in x for x in w), w
+    # New part whose number is someone's alternate.
+    w = warnings({"op": "create_part", "category": "Oil Filter", "part_number": "FK-13850"})
+    assert any("FK13850" in x and "alternate" in x for x in w), w
+    # Adding an alternate that is another part's main number.
+    w = warnings({"op": "add_alternate", "part_id": fleet["shared"], "part_number": "A0000-904851"})
+    assert any("A0000904851" in x for x in w), w
+    # Renumbering a part onto another part's number.
+    w = warnings({"op": "update_part", "part_id": fleet["old"], "part_number": "FK 13850"})
+    assert any("FK13850" in x for x in w), w
+    # Nothing similar: no near-duplicate warning.
+    w = warnings({"op": "create_part", "category": "Oil Filter", "part_number": "LF3000"})
+    assert not any("ignoring dashes" in x for x in w), w

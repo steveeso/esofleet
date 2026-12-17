@@ -22,6 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, abort, flash, g, make_response, redirect, render_template, request, url_for
 
+from .. import search
 from ..db import find_unit_by_number, get_db
 from ..initials import initials_for
 from ..sketch import clean_sketch, sketch_json
@@ -770,16 +771,20 @@ def finished():
     q = " ".join(request.args.get("q", "").split())
     where, params = "j.done_at IS NOT NULL", []
     if q:
-        like = f"%{q}%"
+        # Dashes and spaces don't matter ("930M" finds "930 M"); see app/search.py.
         digits = (q.lstrip("0") or "0") if q.isdigit() else None
-        where += """ AND (
-            j.description LIKE ? OR j.unit_label LIKE ? OR j.vendor LIKE ? OR j.resolution LIKE ?
-            OR j.reported_by LIKE ? OR e.unit_number LIKE ? OR e.common_name LIKE ?
+        fields_sql, fields_params = search.match_any(
+            ("j.description", "j.unit_label", "j.vendor", "j.resolution", "j.reported_by",
+             "e.unit_number", "e.common_name"), q)
+        tag_sql, tag_params = search.match("t.tag", q)
+        note_sql, note_params = search.match("n.body", q)
+        where += f""" AND (
+            {fields_sql}
             OR (? IS NOT NULL AND LTRIM(e.unit_number, '0') = ?)
-            OR EXISTS (SELECT 1 FROM equipment_tags t WHERE t.equipment_id = j.equipment_id AND t.tag LIKE ?)
-            OR EXISTS (SELECT 1 FROM wb_job_notes n WHERE n.job_id = j.id AND n.deleted_at IS NULL AND n.body LIKE ?)
+            OR EXISTS (SELECT 1 FROM equipment_tags t WHERE t.equipment_id = j.equipment_id AND {tag_sql})
+            OR EXISTS (SELECT 1 FROM wb_job_notes n WHERE n.job_id = j.id AND n.deleted_at IS NULL AND {note_sql})
         )"""
-        params = [like] * 7 + [digits, digits, like, like]
+        params = fields_params + [digits, digits] + tag_params + note_params
     jobs = _jobs(db, where, params, order="j.done_at DESC, j.id DESC", limit=300)
     names = {s["id"]: s["name"] for s in statuses(db)}
     return render_template("whiteboard/finished.html", jobs=jobs, q=q, status_names=names)

@@ -7,6 +7,7 @@ from datetime import date
 
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
+from .. import search
 from ..db import get_db
 from ..vpic import decode_vin, decode_vins_batch, is_valid_vin
 from .auth import login_required, permission_required
@@ -15,6 +16,18 @@ from .comments import comments_for
 from .departments import department_tree, descendant_ids
 
 bp = Blueprint("equipment", __name__, url_prefix="/equipment")
+
+# Columns the Equipment list search box looks in (tags are matched too, by
+# a subquery). Matching ignores dashes and spaces; see app/search.py.
+EQUIPMENT_LIST_SEARCH_COLUMNS = (
+    "unit_number", "make", "model", "serial_number", "license_plate", "assigned_to",
+    "common_name", "engine_serial_number",
+)
+# Columns the CSV export's search looks in (as before: no name or tags).
+EQUIPMENT_EXPORT_SEARCH_COLUMNS = (
+    "unit_number", "make", "model", "serial_number", "license_plate", "assigned_to",
+    "engine_serial_number",
+)
 
 # Maps a sort key from the query string to a safe ORDER BY expression.
 # Whitelisted so the value can be interpolated directly into SQL.
@@ -250,14 +263,10 @@ def list_equipment():
     params = []
 
     if q:
-        query += """ AND (
-            unit_number LIKE ? OR make LIKE ? OR model LIKE ?
-            OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-            OR common_name LIKE ? OR engine_serial_number LIKE ?
-            OR id IN (SELECT equipment_id FROM equipment_tags WHERE tag LIKE ?)
-        )"""
-        like = f"%{q}%"
-        params += [like] * 9
+        clause, clause_params = search.match_any(EQUIPMENT_LIST_SEARCH_COLUMNS, q)
+        tag_sql, tag_params = search.match("tag", q)
+        query += f" AND ({clause} OR id IN (SELECT equipment_id FROM equipment_tags WHERE {tag_sql}))"
+        params += clause_params + tag_params
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {SORT_COLUMNS[sort]} {direction.upper()}"
@@ -298,13 +307,9 @@ def export_csv():
     params = []
 
     if q:
-        query += """ AND (
-            unit_number LIKE ? OR make LIKE ? OR model LIKE ?
-            OR serial_number LIKE ? OR license_plate LIKE ? OR assigned_to LIKE ?
-            OR engine_serial_number LIKE ?
-        )"""
-        like = f"%{q}%"
-        params += [like] * 7
+        clause, clause_params = search.match_any(EQUIPMENT_EXPORT_SEARCH_COLUMNS, q)
+        query += " AND " + clause
+        params += clause_params
 
     query, params = _status_filter(query, params, status)
     query += f" ORDER BY {TABLE_SORT_COLUMNS[sort]} {direction.upper()}"
@@ -1429,13 +1434,19 @@ def link_catalog_item(equipment_id):
                         "INSERT INTO catalog_items (category_id, label, value, notes) VALUES (?, ?, ?, ?)",
                         (category_id, label, value, notes),
                     )
+                    new_item_id = cur.lastrowid
                     db.execute(
                         """INSERT OR IGNORE INTO equipment_catalog_items
                            (equipment_id, catalog_item_id, quantity, quantity_unit) VALUES (?, ?, ?, ?)""",
-                        (equipment_id, cur.lastrowid, quantity, quantity_unit),
+                        (equipment_id, new_item_id, quantity, quantity_unit),
                     )
                     db.commit()
                     flash(f"Added {label} to the catalog and linked it.", "success")
+                    warning = search.duplicate_warning(
+                        db, value, context_item_id=new_item_id, exclude_item_id=new_item_id,
+                    )
+                    if warning:
+                        flash(warning, "warning")
                     return redirect(url_for("equipment.detail", equipment_id=equipment_id, _anchor="maintenance-info"))
                 except sqlite3.IntegrityError:
                     error = "A category with that name already exists."
