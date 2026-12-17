@@ -262,6 +262,10 @@ decision is made that a future reader would otherwise have to guess at.
   outside `instance/backups/`, so keep the check if this is ever extended.
 - There's no restore button, deliberately: one misclick would replace the
   live data. Restoring is documented on the page itself.
+- Off-site: `deploy/backup/` holds a nightly systemd timer on the server
+  that copies the database (backup API + integrity check), keeps 30 daily
+  and 12 monthly copies in `/var/backups/esofleet/`, and uploads them to
+  Google Drive with rclone. Its README has setup, restore and removal.
 
 ## Pick list and reports
 

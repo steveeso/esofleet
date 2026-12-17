@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly EsoFleet database backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+# If the server was down at 2:30, run once when it's back up.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

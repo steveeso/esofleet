@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Nightly EsoFleet database backup: a safe local copy, then off-site to
+# Google Drive with rclone. Run by esofleet-backup.service as the esofleet
+# user. See deploy/backup/README.md.
+set -euo pipefail
+
+DB="${ESOFLEET_DB:-/opt/esofleet/instance/fleet.sqlite}"
+PYTHON="${ESOFLEET_PYTHON:-/opt/esofleet/venv/bin/python}"
+LOCAL="${ESOFLEET_BACKUP_DIR:-/var/backups/esofleet}"
+REMOTE="${ESOFLEET_BACKUP_REMOTE:-esofleet-gdrive:EsoFleet backups}"
+export RCLONE_CONFIG="${RCLONE_CONFIG:-/var/lib/esofleet-backup/rclone.conf}"
+KEEP_DAILY="${KEEP_DAILY:-30}"
+KEEP_MONTHLY="${KEEP_MONTHLY:-12}"
+
+umask 077
+mkdir -p "$LOCAL/daily" "$LOCAL/monthly"
+
+name="esofleet-production-$(date +%Y%m%d-%H%M%S).sqlite.gz"
+month="$(date +%Y%m)"
+
+# Copy with SQLite's backup API (safe while the app is writing, unlike a
+# file copy), check the copy is intact, then gzip it.
+"$PYTHON" - "$DB" "$LOCAL/daily/$name" <<'PY'
+import gzip, os, shutil, sqlite3, sys, tempfile
+src_path, out_path = sys.argv[1], sys.argv[2]
+fd, tmp = tempfile.mkstemp(suffix=".sqlite", dir=os.path.dirname(out_path))
+os.close(fd)
+try:
+    src = sqlite3.connect(f"file:{src_path}?mode=ro", uri=True)
+    dest = sqlite3.connect(tmp)
+    src.backup(dest)
+    src.close()
+    result = dest.execute("PRAGMA integrity_check").fetchone()[0]
+    dest.close()
+    if result != "ok":
+        sys.exit(f"integrity_check failed on the copy: {result}")
+    with open(tmp, "rb") as f, gzip.open(out_path + ".part", "wb") as g:
+        shutil.copyfileobj(f, g)
+    os.replace(out_path + ".part", out_path)
+finally:
+    os.remove(tmp)
+PY
+echo "Local copy: $LOCAL/daily/$name"
+
+# The first backup of each month is also kept as that month's copy.
+if ! ls "$LOCAL/monthly/" | grep -q "^esofleet-production-$month"; then
+    cp -p "$LOCAL/daily/$name" "$LOCAL/monthly/$name"
+    echo "Also kept as the monthly copy for $month"
+fi
+
+# Keep the newest N by name (names sort by date). Counting rather than
+# going by age means a run of failed nights never empties the folder.
+prune_local() {  # dir keep
+    ls "$1" | { grep -E '^esofleet-production-[0-9]{8}-[0-9]{6}\.sqlite\.gz$' || true; } | sort -r | tail -n +"$(($2 + 1))" |
+        while read -r f; do rm -f -- "$1/$f"; done
+}
+prune_local "$LOCAL/daily" "$KEEP_DAILY"
+prune_local "$LOCAL/monthly" "$KEEP_MONTHLY"
+
+# Off-site. `copy` only adds files: a wiped local folder can never delete
+# anything on Drive. Old Drive copies are pruned by the same count rule.
+rclone copy "$LOCAL" "$REMOTE" --include 'daily/*' --include 'monthly/*'
+prune_remote() {  # subdir keep
+    rclone lsf "$REMOTE/$1" --files-only | { grep -E '^esofleet-production-[0-9]{8}-[0-9]{6}\.sqlite\.gz$' || true; } |
+        sort -r | tail -n +"$(($2 + 1))" |
+        while read -r f; do rclone deletefile "$REMOTE/$1/$f"; done
+}
+prune_remote daily "$KEEP_DAILY"
+prune_remote monthly "$KEEP_MONTHLY"
+
+date -Is > "$LOCAL/last-offsite-success"
+echo "Uploaded to $REMOTE"
