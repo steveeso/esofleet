@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app, g
 
+from . import search
 from .db import find_unit_by_number, get_db
 
 PENDING_LIFETIME = timedelta(minutes=30)
@@ -34,9 +35,24 @@ class ToolError(Exception):
 
 
 def _norm(value):
-    """Part numbers compared the way people type them: case, spaces, dashes
-    and dots don't matter ("A 000 090 52 51" == "A0000905251")."""
-    return re.sub(r"[\s\-./]", "", (value or "")).upper()
+    """Part numbers compared the way people type them: case and anything that
+    isn't a letter or digit don't matter ("A 000 090 52 51" == "A0000905251",
+    "BD103-SS" == "BD103SS"). Same rule as the website's search (app/search.py)."""
+    return search.fold(value).upper()
+
+
+def _near_duplicate_warning(db, number, **exclude):
+    """The website's near-duplicate part number heads-up, for previews."""
+    matches = search.part_number_matches(db, number, **exclude)
+    if not matches:
+        return None
+    listed = "; ".join(
+        f"{m['matched']} ({'main part number' if m['kind'] == 'primary' else 'alternate'} "
+        f"of part {m['item_id']}, {m['label']} in {m['category']})"
+        for m in matches[:5])
+    more = f" and {len(matches) - 5} more" if len(matches) > 5 else ""
+    return (f"{number} looks like a part number already in the catalog, ignoring dashes and "
+            f"spaces: {listed}{more}. Check this isn't the same part.")
 
 
 def _clean(value, limit=500):
@@ -131,16 +147,17 @@ def find_units(query, limit=20):
     if not q:
         raise ToolError("Give a unit number, name, make, model, VIN, engine serial or plate to search for.")
     exact = find_unit_by_number(db, q)
-    like = f"%{q}%"
+    # Matching ignores dashes and spaces, like the website ("930M" finds "930 M").
+    clause, params = search.match_any(
+        ("unit_number", "common_name", "make", "model", "serial_number", "license_plate",
+         "plate_number", "engine_serial_number", "(make || ' ' || model)"), q)
+    tag_sql, tag_params = search.match("tag", q)
     rows = db.execute(
-        """SELECT * FROM equipment
-           WHERE unit_number LIKE ? OR common_name LIKE ? OR make LIKE ? OR model LIKE ?
-              OR serial_number LIKE ? OR license_plate LIKE ? OR plate_number LIKE ?
-              OR engine_serial_number LIKE ?
-              OR (make || ' ' || model) LIKE ?
-              OR id IN (SELECT equipment_id FROM equipment_tags WHERE tag LIKE ?)
-           ORDER BY unit_number LIMIT ?""",
-        (like,) * 10 + (max(1, min(int(limit or 20), 100)),),
+        f"""SELECT * FROM equipment
+            WHERE {clause}
+               OR id IN (SELECT equipment_id FROM equipment_tags WHERE {tag_sql})
+            ORDER BY unit_number LIMIT ?""",
+        params + tag_params + [max(1, min(int(limit or 20), 100))],
     ).fetchall()
     if exact is not None and all(r["id"] != exact["id"] for r in rows):
         rows = [exact] + list(rows)
@@ -358,13 +375,9 @@ class _Plan:
                 if _norm(r["value"]) == _norm(number):
                     raise ToolError(f"{category} {r['value']} is already in the catalog as part {r['id']}. "
                                     "Link that part instead of making a new one.")
-        for r in self.db.execute(
-                """SELECT catalog_items.id, catalog_items.value, catalog_item_alternates.value AS alt
-                   FROM catalog_item_alternates JOIN catalog_items
-                     ON catalog_items.id = catalog_item_alternates.catalog_item_id"""):
-            if _norm(r["alt"]) == _norm(number):
-                self.warnings.append(f"{number} is already listed as an alternate of part {r['id']} "
-                                     f"({r['value']}). Check this isn't the same part.")
+        warning = _near_duplicate_warning(self.db, number)
+        if warning:
+            self.warnings.append(warning)
         ref = str(op.get("ref") or f"new{len(self.refs) + 1}")
         if ref in self.refs:
             raise ToolError(f"ref '{ref}' is used twice.")
@@ -396,6 +409,11 @@ class _Plan:
                     changes.append(f"{field.replace('_', ' ')} '{row[col] or ''}' -> '{new or ''}'")
         if not changes:
             raise ToolError(f"update_part on part {row['id']} doesn't change anything.")
+        new_number = _clean(op["part_number"]) if "part_number" in op else None
+        if new_number and _norm(new_number) != _norm(row["value"]):
+            warning = _near_duplicate_warning(self.db, new_number, exclude_item_id=row["id"])
+            if warning:
+                self.warnings.append(warning)
         self.shared_warning(row, "editing")
         self.summary.append(f"Edit {row['category']} {row['value']} (part {row['id']}): " + "; ".join(changes))
 
@@ -416,6 +434,9 @@ class _Plan:
                 raise ToolError(f"{number} is already an alternate of {desc}.")
             self._alts_now(row["id"]).add(_norm(number))
             self.shared_warning(row, "adding an alternate to")
+        warning = _near_duplicate_warning(self.db, number)
+        if warning:
+            self.warnings.append(warning)
         self.summary.append(f"Add alternate to {desc}: {brand or 'no brand'} {number}")
 
     def remove_alternate(self, op):

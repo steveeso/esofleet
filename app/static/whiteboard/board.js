@@ -643,6 +643,8 @@
     var s = st.statusById[j.status_id];
     if (s) hay.push(s.name);
     (j.mechanic_ids || []).forEach(function (id) { if (st.userById[id]) hay.push(st.userById[id].username); });
+    // EsoSearch (static/js/search.js) also ignores dashes and spaces, field by field.
+    if (window.EsoSearch) return EsoSearch.matches(hay.map(function (h) { return String(h || '').replace(/\|/g, ' '); }).join('|'), q);
     return hay.join('\n').toLowerCase().indexOf(q) >= 0;
   }
 

@@ -340,13 +340,18 @@ decision is made that a future reader would otherwise have to guess at.
   irreversible. A plain literal match still counts too, so a search for
   "-ss" behaves as it always did.
   - Client-side filters (Parts List, Inventory Audit, Parts Catalog,
-    Equipment Table, link-catalog-item picker) all go through
+    Equipment Table, link-catalog-item picker, the Whiteboard filter) all go through
     `static/js/search.js` (`EsoSearch.matches` / `EsoSearch.highlight`);
     highlighting maps a folded match back onto the original text, so
     "BD103SS" highlights all of "BD103-SS".
-  - Server-side searches (Equipment list, its CSV export, Suppliers) use
-    `app/search.py`, which registers a `search_fold()` SQL function on every
-    connection (`db.get_db`).
+  - Server-side searches (Equipment list, its CSV export, Suppliers,
+    Finished jobs) use `app/search.py`, which registers a `search_fold()`
+    SQL function on every connection (`db.get_db`).
+  - The Claude connector's `find_parts` / `find_units` follow the same rule
+    (`mcp_tools._norm` is `search.fold`, uppercased), so asking Claude for
+    "BD103SS" finds "BD103-SS".
+  - Left alone on purpose: the Whiteboard's unit picker, which ranks
+    unit-number and name prefixes and doesn't need fuzzier matching.
   - `data-search` attributes join their fields with `|`, and folded
     matching happens per field, so a folded query can't run across two
     fields (unit numbers "12" and "34" must not match "1234").
@@ -360,6 +365,10 @@ decision is made that a future reader would otherwise have to guess at.
   person entering it is best placed to decide. Matching is whole-value
   equality after folding, not substring. Re-saving an unchanged value
   doesn't re-warn.
+  - The Claude connector's `preview_changes` adds the same heads-up to its
+    warnings for `create_part`, `add_alternate` and a changed part number in
+    `update_part` (`mcp_tools._near_duplicate_warning`). A main part number
+    repeated inside the same category is still refused there, as before.
   - The spreadsheet filter import dedupes on the folded value too, so an
     import with "BD103SS" reuses an existing "BD103-SS" item/alternate
     instead of creating a second one.
