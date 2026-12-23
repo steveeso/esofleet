@@ -116,12 +116,13 @@ def create_app(test_config=None):
         resp.headers["Cache-Control"] = "no-cache"
         return resp
 
-    from .routers import auth, backup, catalog, comments, departments, picklist, reports, dashboard, equipment, maintenance, suppliers, users, whiteboard, whiteboard_snow, whiteboard_statuses
+    from .routers import auth, backup, catalog, comments, departments, picklist, reports, dashboard, equipment, maintenance, meters, suppliers, users, whiteboard, whiteboard_snow, whiteboard_statuses
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(dashboard.bp)
     app.register_blueprint(equipment.bp)
     app.register_blueprint(maintenance.bp)
+    app.register_blueprint(meters.bp)
     app.register_blueprint(catalog.bp)
     app.register_blueprint(suppliers.bp)
     app.register_blueprint(users.bp)

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Meters{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Meters</h1>
+    <div class="subtitle">Type the unit number, Tab, the meter reading, Enter. Then start on the next one.</div>
+  </div>
+</div>
+
+<form class="panel meter-entry" id="meter-entry" autocomplete="off" novalidate
+      data-save-url="{{ url_for('meters.save') }}" data-can-undo="{{ '1' if can('equipment.delete') }}">
+  <div class="meter-entry-fields">
+    <div class="field">
+      <label for="meter-unit">Unit number</label>
+      <input type="text" id="meter-unit" autofocus autocapitalize="off" spellcheck="false" enterkeyhint="next">
+    </div>
+    <div class="field">
+      <label for="meter-reading">Meter reading <span id="meter-type"></span></label>
+      <input type="text" id="meter-reading" inputmode="decimal" enterkeyhint="done">
+    </div>
+    <div class="field">
+      <label for="meter-date">Date</label>
+      <input type="date" id="meter-date" value="{{ yesterday }}">
+      <div class="hint" id="meter-date-hint">Yesterday</div>
+    </div>
+    <button type="submit" class="btn btn-primary" id="meter-save">Save</button>
+  </div>
+  <div class="meter-entry-unit" id="meter-match" aria-live="polite"></div>
+  <div class="meter-entry-status" id="meter-status" role="status"></div>
+</form>
+
+<div class="panel" id="meter-saved" hidden>
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>Unit</th><th>Reading</th><th>Change</th><th>Date</th><th></th></tr></thead>
+      <tbody id="meter-saved-rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script type="application/json" id="meter-units">{{ units|tojson }}</script>
+<script src="{{ url_for('static', filename='js/meters.js') }}"></script>
+{% endblock %}

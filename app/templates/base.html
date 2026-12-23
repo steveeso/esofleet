@@ -31,6 +31,9 @@
         <a href="{{ url_for('equipment.list_equipment') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('equipment.') and request.endpoint not in ('equipment.table', 'equipment.retired') }}">Equipment</a>
         <a href="{{ url_for('catalog.parts_list') }}" class="{{ 'active' if request.endpoint == 'catalog.parts_list' }}">Parts List</a>
         <a href="{{ url_for('equipment.table') }}" class="{{ 'active' if request.endpoint == 'equipment.table' }}">Equipment Table</a>
+        {% if can('equipment.edit') %}
+        <a href="{{ url_for('meters.index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('meters.') }}">Meters</a>
+        {% endif %}
         <a href="{{ url_for('catalog.inventory_audit') }}" class="{{ 'active' if request.endpoint == 'catalog.inventory_audit' }}">Inventory Audit</a>
         <a href="{{ url_for('catalog.index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('catalog.') and request.endpoint not in ('catalog.parts_list', 'catalog.inventory_audit') }}">Parts Catalog</a>
         <a href="{{ url_for('suppliers.list_suppliers') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('suppliers.') }}">Suppliers</a>

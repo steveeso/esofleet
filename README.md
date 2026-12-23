@@ -235,6 +235,12 @@ Once you're logged in as an admin, you can add further users from the
   by default, still on file); each one records who last edited it and
   when. Editing needs the **Add & edit suppliers** permission (given to
   editors by default; viewers are read-only).
+- **Meters** — rapid meter entry for a stack of paper trip forms: type the
+  unit number, Tab, the reading, Enter, and it's ready for the next one. The
+  date starts on yesterday and stays on whatever you change it to. Readings
+  that look like a typo (lower than the last one, or an impossible jump) are
+  questioned before saving, and each one saved can be undone from the list
+  underneath. Needs the **Add & edit equipment** permission.
 - **Pick List** — everyone's own "shopping cart" of parts to pull. Add parts
   with the **hand** icon beside each part number on the Parts List, the **+ Pick list**
   button (with a quantity) on a part's page, or **+ All to pick list** on a
