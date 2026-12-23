@@ -1172,3 +1172,25 @@ a.tag:hover { text-decoration: none; background: #E0E2EC; }
 .dept-edit-form label { display: flex; gap: 6px; align-items: center; font-size: 13.5px; color: var(--color-ink-muted); }
 .dept-footnote { padding: 10px 16px; margin: 0; font-size: 13.5px; }
 #clear-filters[hidden] { display: none; }
+
+/* Meters (rapid meter entry) */
+.meter-entry { padding: 20px 24px; margin-bottom: 24px; max-width: 860px; }
+.meter-entry-fields { display: grid; grid-template-columns: 1fr 1.4fr 1fr auto; gap: 16px; align-items: start; }
+.meter-entry-fields input { font-size: 18px; height: 44px; }
+.meter-entry-fields .btn { height: 44px; margin-top: 25px; min-width: 120px; justify-content: center; }
+#meter-type { font-weight: 400; color: var(--color-ink-muted); }
+.meter-entry-unit { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; min-height: 32px; margin-top: 12px; }
+.meter-entry-last { color: var(--color-ink-muted); }
+.meter-entry-none { color: var(--color-red); }
+.meter-entry-status { margin-top: 8px; padding: 10px 14px; border-radius: 6px; min-height: 43px; font-size: 14px; }
+.meter-entry-status.is-ok { background: var(--color-green-bg); color: var(--color-green); }
+.meter-entry-status.is-warn { background: var(--color-amber-bg); color: var(--color-amber); }
+.meter-entry-status.is-error { background: var(--color-red-bg); color: var(--color-red); }
+#meter-saved { max-width: 860px; }
+#meter-saved[hidden] { display: none; }
+
+@media (max-width: 560px) {
+  .meter-entry { padding: 16px; }
+  .meter-entry-fields { grid-template-columns: 1fr; gap: 12px; }
+  .meter-entry-fields .btn { margin-top: 0; }
+}
