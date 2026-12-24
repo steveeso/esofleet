@@ -322,6 +322,9 @@ def test_finished_list_and_search(client, units):
         page = finished(q)
         assert hit in page, q
     assert "Order 15W-40" not in finished("franz")
+    # Dashes and spaces don't matter ("15W40" finds "15W-40").
+    assert "Order 15W-40" in finished("15W40")
+    assert "Order 15W-40" in finished("15 w 40")
 
 
 def test_job_page_loads(client, units):

@@ -33,7 +33,7 @@
     <div class="link-category-name">{{ category['name'] }}</div>
     {% for catalog_item in cat_items %}
     {% set alt_values = alternates_by_item.get(catalog_item['id'], []) %}
-    {% set item_search = ([catalog_item['label'], catalog_item['value'] or ''] + alt_values)|join(' ')|lower %}
+    {% set item_search = ([catalog_item['label'], catalog_item['value'] or ''] + alt_values)|join('|')|lower %}
     <form method="post" class="link-item-row" data-search="{{ item_search }}">
       <input type="hidden" name="action" value="link_existing">
       <input type="hidden" name="catalog_item_id" value="{{ catalog_item['id'] }}">
@@ -92,7 +92,7 @@
     </div>
     <div class="field">
       <label for="value">Value</label>
-      <input type="text" id="value" name="value" placeholder="Part number or spec">
+      <input type="text" id="value" name="value" placeholder="Part number or spec" data-part-check="{{ url_for('catalog.part_number_check') }}">
     </div>
 
     <div class="field">
@@ -124,38 +124,12 @@
   var noMatches = document.getElementById('link-item-no-matches');
   if (!searchInput || !rows.length) return;
 
-  function highlight(el, query) {
-    if (el.dataset.original === undefined) {
-      el.dataset.original = el.textContent;
-    }
-    var original = el.dataset.original;
-    if (!query) {
-      el.textContent = original;
-      return;
-    }
-    var lower = original.toLowerCase();
-    var idx = lower.indexOf(query);
-    if (idx === -1) {
-      el.textContent = original;
-      return;
-    }
-    el.textContent = '';
-    var pos = 0;
-    while (idx !== -1) {
-      el.appendChild(document.createTextNode(original.slice(pos, idx)));
-      var mark = document.createElement('mark');
-      mark.textContent = original.slice(idx, idx + query.length);
-      el.appendChild(mark);
-      pos = idx + query.length;
-      idx = lower.indexOf(query, pos);
-    }
-    el.appendChild(document.createTextNode(original.slice(pos)));
-  }
+  var highlight = EsoSearch.highlight;
 
   function applyFilter() {
     var query = searchInput.value.trim().toLowerCase();
     rows.forEach(function(row) {
-      row.hidden = !!query && (row.dataset.search || '').indexOf(query) === -1;
+      row.hidden = !EsoSearch.matches(row.dataset.search, query);
       if (!row.hidden) {
         row.querySelectorAll('.highlightable').forEach(function(el) {
           highlight(el, query);

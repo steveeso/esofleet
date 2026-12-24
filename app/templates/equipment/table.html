@@ -131,7 +131,7 @@
         item['plate_number'] or '', item['fuel_type'] or '', item['engine_size'] or '', item['engine_configuration'] or '',
         item['engine_serial_number'] or '',
         item['factory_gvw'] or '', item['licensed_gvw'] or '', item['tire_size_axle_1'] or '', item['assigned_to'] or '', item['notes'] or '',
-      ]|join(' ')|lower) %}
+      ]|join('|')|lower) %}
       <tr class="row-link" data-search="{{ row_search }}"
           data-f-type='{{ r.types|tojson }}'
           data-f-department='{{ r.department_ids|map("string")|list|tojson }}'
@@ -309,40 +309,13 @@
     return true;
   }
 
-  function highlight(el, query) {
-    if (el.dataset.original === undefined) {
-      el.dataset.original = el.textContent;
-    }
-    var original = el.dataset.original;
-    if (!query) {
-      el.textContent = original;
-      return;
-    }
-    var lower = original.toLowerCase();
-    var idx = lower.indexOf(query);
-    if (idx === -1) {
-      el.textContent = original;
-      return;
-    }
-    el.textContent = '';
-    var pos = 0;
-    while (idx !== -1) {
-      el.appendChild(document.createTextNode(original.slice(pos, idx)));
-      var mark = document.createElement('mark');
-      mark.textContent = original.slice(idx, idx + query.length);
-      el.appendChild(mark);
-      pos = idx + query.length;
-      idx = lower.indexOf(query, pos);
-    }
-    el.appendChild(document.createTextNode(original.slice(pos)));
-  }
+  var highlight = EsoSearch.highlight;
 
   function applyFilter() {
     var query = searchInput.value.trim().toLowerCase();
     var shown = 0;
     rows.forEach(function(row, i) {
-      row.hidden = !rowPassesFilters(rowValues[i])
-        || (!!query && (row.dataset.search || '').indexOf(query) === -1);
+      row.hidden = !rowPassesFilters(rowValues[i]) || !EsoSearch.matches(row.dataset.search, query);
       if (!row.hidden) {
         shown++;
         row.querySelectorAll('.highlightable').forEach(function(el) {
